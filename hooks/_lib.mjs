@@ -1,5 +1,6 @@
 // Shared helpers for BosskuAI plugin hooks. Every hook is fail-open: any internal
 // error exits 0 so a hook bug can never wedge a session.
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -36,6 +37,50 @@ export function segments(cmd) {
 
 export function toPosix(p) {
   return String(p || "").replace(/\\/g, "/");
+}
+
+// The event log: one JSON line per gate decision in ~/.bosskuai/events.jsonl, so `bossku stats` can show what the
+// gates did and whether a hook crashed (every hook fails open, so without this nobody would know). Same schema as
+// bossku/events.py. Metadata only: no prompt, reply, command line or file path. Written only for a real session
+// (the payload carries a session id), which keeps hand-run and test payloads out of the log. Never throws.
+// Off switch: BOSSKU_EVENTS=off. BOSSKU_EVENTS_FILE names another file (tests).
+const EVENTS_MAX_BYTES = 1_000_000;
+
+// The project as a 12-hex key, so stats can be read per project without a path in the log. Equal to project_key()
+// in bossku/events.py: the absolute path with forward slashes, no trailing slash, lowercased.
+export function projectKey(cwd) {
+  if (!cwd) return "";
+  const norm = toPosix(path.resolve(String(cwd))).replace(/\/+$/, "").toLowerCase();
+  return crypto.createHash("sha256").update(norm, "utf8").digest("hex").slice(0, 12);
+}
+
+// An error's text without what it may quote: the log holds no file path and no piece of a prompt, a reply or a
+// command. A JSON or file error quotes its input, so anything in quotes goes, then anything that looks like a path.
+export function errorText(e) {
+  const text = e && e.message ? `${e.name || "Error"}: ${e.message}` : String(e);
+  return text
+    .replace(/(["'`])(?:(?!\1)[^\n]){0,400}\1/g, "<text>")
+    .replace(/(?:[A-Za-z]:)?[\\/][^\s'"]+/g, "<path>")
+    .slice(0, 200);
+}
+
+export function logEvent(input, hook, event, extra = {}) {
+  try {
+    if (isOff("BOSSKU_EVENTS")) return;
+    const session = String((input && (input.session_id || input.conversation_id)) || "");
+    if (!session) return;
+    const file = process.env.BOSSKU_EVENTS_FILE || path.join(os.homedir(), ".bosskuai", "events.jsonl");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    try {
+      if (fs.statSync(file).size > EVENTS_MAX_BYTES) fs.renameSync(file, file + ".1"); // one older file is kept
+    } catch {
+      /* no file yet */
+    }
+    const line = JSON.stringify({ v: 1, ts: new Date().toISOString(), hook, event, session, project: projectKey(input.cwd), ...extra });
+    fs.appendFileSync(file, line + "\n"); // one write per event, so two hooks at once do not cut each other's line
+  } catch {
+    /* a logging problem never breaks a hook */
+  }
 }
 
 export function ext(filePath) {

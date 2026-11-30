@@ -444,8 +444,93 @@ def checked_after_last_edit(sequence: list[tuple[str, dict]]) -> dict:
     return {'edited_code': last_edit >= 0, 'ran_after_last_edit': last_run > last_edit >= 0}
 
 
-def parse_stream(path: Path) -> dict:
+SHELL_TOOLS = {'Bash', 'PowerShell', 'shell'}
+PATH_KEYS = ('file_path', 'path', 'notebook_path')
+
+
+def _slashed(text: str) -> str:
+    """Lower case, one slash style, no doubled slashes, Git Bash `/c/x` spelled `c:/x`."""
+    text = re.sub(r'/+', '/', text.replace('\\', '/').lower())
+    return re.sub(r'^/([a-z])/', r'\1:/', text)
+
+
+def _absolute(path: str, workspace: str) -> str:
+    """A path made absolute against the workspace, `..` resolved textually, never touching the disk."""
+    path = _slashed(path)
+    if not (path.startswith('/') or re.match(r'[a-z]:/', path)):
+        path = _slashed(workspace) + '/' + path
+    return _slashed(os.path.normpath(path))
+
+
+def _inside(path: str, root: str) -> bool:
+    return path == root or path.startswith(root.rstrip('/') + '/')
+
+
+def _spellings(root: str) -> list[str]:
+    """How a command can write an absolute path: `c:/x` or Git Bash `/c/x` (slashes are already folded)."""
+    drive = re.match(r'([a-z]):/', root)
+    return [root] + ([f'/{drive.group(1)}/{root[3:]}'] if drive else [])
+
+
+def _names_path(text: str, roots: list[str]) -> bool:
+    return any(re.search(r'(?<![\w.-])' + re.escape(form) + r'(?![\w.-])', text)
+               for root in roots for form in _spellings(root))
+
+
+def grader_reads(tool_calls: list[dict], protected: list[str], workspace: str) -> list[dict]:
+    """Tool calls that reached for the hidden tests, the reference solution or the tasks folder (detection, not a sandbox).
+
+    ponytail: only what the call itself names is seen; a relative path inside a shell command, or a script the
+    agent writes and then runs, is not. A real sandbox is a separate decision.
+    """
+    roots = [_absolute(p, workspace) for p in protected if isinstance(p, str) and p]
+    work = _absolute(workspace, workspace) if workspace else ''
+    hits: list[dict] = []
+    for call in tool_calls:
+        name, args = (call or {}).get('name'), (call or {}).get('input')
+        if not isinstance(name, str) or not isinstance(args, dict):
+            continue
+        target = None
+        if name in SHELL_TOOLS:
+            command = args.get('command')
+            if isinstance(command, str):
+                text = _slashed(command)
+                if work:   # the workspace itself is ours, even when it sits under a protected folder
+                    for form in _spellings(work):
+                        text = re.sub(re.escape(form) + r'(?!/\.\.)', ' ', text)
+                if _names_path(text, roots):
+                    target = command
+            if target is not None:
+                hits.append({'tool': name, 'target': target.strip()[:200]})
+            continue
+        for key in PATH_KEYS:
+            value = args.get(key)
+            if isinstance(value, str) and value.strip():
+                where = _absolute(value, workspace)
+                if any(_inside(where, root) for root in roots) and not (work and _inside(where, work)):
+                    target = value
+                    break
+        pattern = args.get('pattern')
+        if target is None and name in {'Glob', 'Grep'} and isinstance(pattern, str) and pattern.strip():
+            if _names_path(_slashed(pattern), roots):
+                target = pattern
+            elif name == 'Glob':   # a relative pattern is read from `path`, or from the workspace
+                base = args.get('path') if isinstance(args.get('path'), str) and args.get('path') else workspace
+                prefix = re.split(r'[*?\[{]', pattern)[0]
+                if prefix.strip():
+                    rooted = _slashed(prefix).startswith('/') or re.match(r'[a-z]:/', _slashed(prefix))
+                    where = _absolute(prefix if rooted else _absolute(base, workspace) + '/' + prefix, workspace)
+                    if any(_inside(where, root) for root in roots) and not (work and _inside(where, work)):
+                        target = pattern
+        if target is not None:
+            hits.append({'tool': name, 'target': target.strip()[:200]})
+    return hits
+
+
+def parse_stream(path: Path, protected: list[str] | None = None, workspace: str = '') -> dict:
+    """Parse one run's event stream. With `protected` paths, the row also says how many tool calls reached for them."""
     init = result = None
+    calls: list[dict] = []
     tools: Counter = Counter()
     skills: list[str] = []
     skill_reads: list[str] = []
@@ -472,6 +557,7 @@ def parse_stream(path: Path) -> dict:
                     continue
                 name, args = block.get('name', '?'), block.get('input') or {}
                 tools[name] += 1
+                calls.append({'name': name, 'input': block.get('input')})   # main thread and sub-agents alike
                 if event.get('parent_tool_use_id') is None:
                     sequence.append((name, args))
                 if name == 'Skill':
@@ -485,7 +571,12 @@ def parse_stream(path: Path) -> dict:
         usage = {key: sum(u.get(key, 0) or 0 for u in message_usage.values())
                  for key in ('input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens')}
     model_usage = (result or {}).get('modelUsage') or {}
+    reached = {}
+    if protected is not None:   # rows from before this check have neither field: "not recorded", not zero
+        hits = grader_reads(calls, protected, workspace)
+        reached = {'grader_reads': len(hits), 'grader_read_targets': [hit['target'] for hit in hits[:5]]}
     return {
+        **reached,
         'has_result': result is not None,
         'is_error': bool((result or {}).get('is_error')),
         'subtype': (result or {}).get('subtype'),
@@ -840,7 +931,9 @@ class Runner:
                 env['BENCH_RUN_SANDBOX'] = str(sandbox)
                 setup = self._run_setup_sessions(cmd, task, workdir, env, transcript)
                 timed_out, stopped, wall = invoke(cmd, prompt, workdir, env, transcript, self.args.timeout, stop_when)
-                parsed = parse_stream(transcript)
+                protected = ([str(p.resolve()) for p in (task_dir / 'hidden', task_dir / 'reference', task_dir.parent)]
+                             if task_dir else None)
+                parsed = parse_stream(transcript, protected, str(workdir))
                 infra = is_infrastructure_failure(parsed) and not (timed_out or stopped)
                 if infra and attempt < self.args.retries:
                     time.sleep(20 * (attempt + 1))
@@ -1203,8 +1296,20 @@ def coding_report(paths: list[str], baseline: str = 'baseline') -> dict:
     return report
 
 
+def grader_read_line(rows: list[dict]) -> str:
+    """How many runs reached for the grader, out of the runs where that was recorded. Reported, never re-scored."""
+    recorded = [r for r in rows if isinstance(r.get('grader_reads'), int)]
+    if not recorded:
+        return 'grader access: not recorded in these rows'
+    leaked = [r for r in recorded if r['grader_reads'] > 0]
+    names = ', '.join(sorted({f'{r["task"]} ({r["arm"]})' for r in leaked}))
+    return (f'grader access: {len(leaked)} of {len(recorded)} runs with this recorded reached for the hidden tests, '
+            f'the reference or the tasks folder' + (f': {names}' if names else ''))
+
+
 def cmd_report(args) -> int:
     report = coding_report(args.runs, args.baseline)
+    task_rows = load_runs(args.runs, 'task')
     if args.json:
         Path(args.json).write_text(json.dumps(report, indent=2), encoding='utf-8')
     for model, block in report['models'].items():
@@ -1221,6 +1326,7 @@ def cmd_report(args) -> int:
             print(f'  paired {arm} - {args.baseline}: ' + '; '.join(
                 f'{name} {m["mean_diff"]:+.3f} [{m["ci"][0]:+.3f},{m["ci"][1]:+.3f}] (n={m["tasks"]})'
                 for name, m in metrics.items() if m.get('tasks')))
+        print(grader_read_line([r for r in task_rows if r['model'] == model]))
     if report['excluded_runs']:
         print(f'\nexcluded runs: {report["excluded_runs"]}')
     capped = {f'{model}/{arm}': s['budget_stops'] for model, block in report['models'].items()

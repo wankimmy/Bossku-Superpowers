@@ -52,7 +52,7 @@ class EvidenceGateTests(unittest.TestCase):
     def test_a_real_runner_segment_still_verifies(self):
         for command in ("cat x && python -m pytest", "echo go; pytest -q", "cat a.py\npython check.py",
                         "cat > c.py <<'EOF'\nx\nEOF\npython c.py",
-                        'ls -la a.wav; node -e "\nconsole.log(1)\n"',
+                        'ls -la a.wav; node -e "\nrequire(`./a.js`)\n"',
                         'grep -n x a.py | head -4; python -c "\nimport a\nprint(a.f())\n"',
                         'grep -c "a\\"" f; npx tsc --noEmit', "python - <<EOF\nprint(1)\nEOF",
                         'echo "== $(python -m pytest -q 2>&1 | tail -1)"'):

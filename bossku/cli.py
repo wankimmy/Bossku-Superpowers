@@ -9,7 +9,7 @@ from bossku import __version__
 from bossku.doctor import format_doctor_success, gather_doctor_issues, skill_listing_lines
 from bossku.hooks import install_hooks, read_hook_stdin, run_sync_hook, uninstall_hooks
 from bossku.brief import memory_brief, session_output
-from bossku.gate import gate_output
+from bossku.gate import gate_decision
 from bossku.hint import HOSTS, MAX_HINTS, _short, hook_output
 from bossku.init_project import init_project
 from bossku.learn import LearnError, apply_file, learn_gate_output, list_learned, show as learn_show
@@ -180,6 +180,20 @@ def main(argv: list[str] | None = None) -> int:
     p_evidence = sub.add_parser("evidence", help="Print what the last turn of a transcript ran: edits, checks, state",
                                 parents=[child])
     p_evidence.add_argument("--transcript", type=Path, required=True)
+    p_packet = sub.add_parser("review-packet", parents=[child, json_flag],
+                              help="Print what a review needs about the uncommitted change: files, risk flags and the diff")
+    p_packet.add_argument("--project", type=Path, default=Path("."))
+    p_packet.add_argument("--scope", default="", help="Comma-separated files or folders the change was planned to touch")
+    p_packet.add_argument("--brief", type=Path, default=None, help="A brief whose numbered criteria go into the packet")
+    p_packet.add_argument("--max-bytes", type=int, default=60_000, help="Size cap for the diff text")
+    p_stats = sub.add_parser("stats", parents=[child, json_flag],
+                             help="Show what the hooks did: blocks, passes, denials and hook errors")
+    p_stats.add_argument("--days", type=int, default=7, help="How far back to look (0: everything)")
+    p_stats.add_argument("--project", type=Path, default=None, help="Only events from this project folder")
+    p_cite = sub.add_parser("cite-check", parents=[child, json_flag],
+                            help="Check the path:line citations in a text against the project's files")
+    p_cite.add_argument("file", nargs="?", type=Path, default=None, help="Text file to check (default: stdin)")
+    p_cite.add_argument("--project", type=Path, default=Path("."))
     p_learn = sub.add_parser("learn", help="Learned skills: lessons from past sessions, kept with the project notes",
                              parents=[child])
     p_learn_sub = p_learn.add_subparsers(dest="learn_cmd", required=True)
@@ -385,24 +399,50 @@ def main(argv: list[str] | None = None) -> int:
             from bossku.evidence import summarize   # not at module scope: only this command needs it
             print(json.dumps(summarize(str(args.transcript)), indent=2))
             return 0
+        if args.command == "review-packet":
+            from bossku.packet import build_packet, render_packet   # not at module scope: only this command needs it
+            scope = [part.strip() for part in args.scope.split(",") if part.strip()] or None
+            packet = build_packet(args.project, scope=scope, brief=args.brief, max_diff_bytes=args.max_bytes)
+            print(json.dumps(packet, indent=2) if args.as_json else render_packet(packet))
+            return 0
+        if args.command == "stats":
+            from bossku.events import read_events, render as render_stats, summarize as summarize_events
+            summary = summarize_events(read_events(home, days=args.days, project=args.project))
+            print(json.dumps(summary, indent=2) if args.as_json else render_stats(summary, args.days, home))
+            return 0
+        if args.command == "cite-check":
+            from bossku.cite import check_citations, render as render_cites
+            text = args.file.read_text(encoding="utf-8", errors="replace") if args.file else sys.stdin.read()
+            result = check_citations(text, args.project)
+            print(json.dumps(result, indent=2) if args.as_json else render_cites(result))
+            return 1 if result["bad"] else 0
         if args.command == "learn-gate":
+            text = ""
             try:   # a hook never fails the user's session
-                result = learn_gate_output(read_hook_stdin(), home=home)
+                text = read_hook_stdin()
+                result = learn_gate_output(text, home=home)
                 if result:
                     print(json.dumps(result))
-            except Exception:  # noqa: BLE001
-                pass
+                    _log_hook(text, "learn-gate", "ask", home)
+            except Exception as exc:  # noqa: BLE001
+                _log_hook(text, "learn-gate", "error", home, message=type(exc).__name__)
             return 0
         if args.command in ("verify-gate", "skill-hint"):
             # Hooks never fail the user's session: exit code 2 would block the prompt or the stop, so any error is silent.
+            text = ""
             try:
                 text = read_hook_stdin()
-                result = (gate_output(text) if args.command == "verify-gate"
-                          else hook_output(text, root=root, home=home, host=getattr(args, "host", "claude")))
+                if args.command == "verify-gate":
+                    decision = gate_decision(text)
+                    result = {"decision": "block", "reason": decision[1]} if decision else {}
+                    if decision:
+                        _log_hook(text, "verify-gate", "block", home, kinds=[decision[0]])
+                else:
+                    result = hook_output(text, root=root, home=home, host=getattr(args, "host", "claude"))
                 if result:
                     print(json.dumps(result))
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                _log_hook(text, args.command, "error", home, message=type(exc).__name__)
             return 0
         if args.command == "validate":
             errors = validate_repo(root)
@@ -523,6 +563,17 @@ def _learn_summary(result: dict) -> str:
     if not result.get("ok"):
         lines.append(f"rejected intent {result['rejected']['index']}: {result['rejected']['error']}")
     return "\n".join(lines) or "Nothing landed."
+
+
+def _log_hook(text: str, hook: str, event: str, home: Path | None, **extra) -> None:
+    """One line in the event log for a Python hook (bossku/events.py): metadata only, and never an error."""
+    try:
+        from bossku.events import log_event   # not at module scope: most commands never log
+        payload = json.loads(text) if text.strip() else {}
+        if isinstance(payload, dict):
+            log_event(payload, hook, event, home=home, **extra)
+    except Exception:  # noqa: BLE001 - the log must never break a hook
+        pass
 
 
 def _emit(result: dict, as_json: bool, summary) -> None:

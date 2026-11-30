@@ -11,7 +11,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { emit, isMain, isOff, readStdinJson, segments, toPosix } from "./_lib.mjs";
+import { emit, errorText, isMain, isOff, logEvent, readStdinJson, segments, toPosix } from "./_lib.mjs";
 
 // `git -C dir -c k=v --no-pager <verb>`: global options sit between git and the verb and hide it from RULES.
 const GIT_GLOBAL = /\bgit((?:\s+(?:-C\s+(?:"[^"]*"|'[^']*'|\S+)|-c\s+(?:"[^"]*"|'[^']*'|\S+)|--no-pager|--git-dir(?:=|\s+)\S+|--work-tree(?:=|\s+)\S+|-P|--paginate))+)\s+/gi;
@@ -770,10 +770,12 @@ export function refusal(verdict) {
 
 // The hook's reply for one host, or null to stay silent. `host` comes from `--host <name>` on the command line:
 // claude (PreToolUse, the default), codex (PreToolUse, Bash matcher), cursor (beforeShellExecution).
-export function reply(host, input) {
+// `seen` is told the verdict (the main script logs it); the reply itself stays a pure function of the input.
+export function reply(host, input, seen = () => {}) {
   if (host === "cursor") {
     // Cursor blocks on an empty or invalid reply, so every path answers.
     const verdict = decide(String(input.command || ""), input.cwd);
+    if (verdict) seen(verdict);
     if (!verdict) return { permission: "allow" };
     return { permission: verdict.decision, user_message: verdict.reason, agent_message: verdict.reason };
   }
@@ -782,6 +784,7 @@ export function reply(host, input) {
   if (!/^(Bash|PowerShell)$/.test(tool) || typeof command !== "string" || !command) return null;
   const verdict = decide(command, input.cwd);
   if (!verdict) return null;
+  seen(verdict);
   const codexAsk = host === "codex" && verdict.decision === "ask";
   return {
     hookSpecificOutput: {
@@ -792,13 +795,25 @@ export function reply(host, input) {
   };
 }
 
+// What the event log keeps of a verdict: the rule's reason without the command, the file names or the paths it may
+// carry (a verdict's `rule` is the command itself, and two reasons name files).
+export function ruleLabel(why) {
+  const text = String(why || "");
+  if (/^would commit credential file/.test(text)) return "would commit a credential file";
+  if (/^recursive delete of /.test(text)) return "recursive delete outside the project or of a protected path";
+  return text.slice(0, 120);
+}
+
 if (isMain(import.meta.url)) {
   const at = process.argv.indexOf("--host");
   const host = at > 0 ? String(process.argv[at + 1] || "").toLowerCase() : "claude";
+  let input = {};
   try {
-    const out = reply(host, readStdinJson());
+    input = readStdinJson();
+    const out = reply(host, input, (verdict) => logEvent(input, "guard", verdict.decision, { rule: ruleLabel(verdict.why), host }));
     if (out) emit(out);
-  } catch {
+  } catch (e) {
+    logEvent(input, "guard", "error", { message: errorText(e), host });
     if (host === "cursor") emit({ permission: "allow" });   // fail open, but with a reply Cursor accepts
   }
   process.exit(0);

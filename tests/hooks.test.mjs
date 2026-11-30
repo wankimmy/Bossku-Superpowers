@@ -8,9 +8,9 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { isMain, isScratch, pluginRoot, segments, toPosix } from "../hooks/_lib.mjs";
-import { askFor, decide, isSecretFile, judge, RULES } from "../hooks/guard.mjs";
-import { slopLint, syntaxCheck, which } from "../hooks/post-edit.mjs";
+import { errorText, isMain, isScratch, logEvent, pluginRoot, projectKey, segments, toPosix } from "../hooks/_lib.mjs";
+import { askFor, decide, isSecretFile, judge, ruleLabel, RULES } from "../hooks/guard.mjs";
+import { newSkips, slopLint, syntaxCheck, which } from "../hooks/post-edit.mjs";
 import { installHint, shotArgs, spawnPlan, viewports } from "../scripts/shot.mjs";
 import { analyze, tailLines } from "../hooks/stop-gate.mjs";
 
@@ -553,9 +553,11 @@ function user(text) {
 function toolUse(name, input, id) {
   return JSON.stringify({ type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id, name, input }] } });
 }
-function toolResult(id, isError = false) {
-  return JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "ok", is_error: isError }] } });
+function toolResult(id, isError = false, content = "ok") {
+  return JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content, is_error: isError }] } });
 }
+// The diff shown after the last edit: what the review gate wants before it accepts a Review line.
+const LOOK = [toolUse("Bash", { command: "git diff" }, "look1"), toolResult("look1")];
 
 test("stop gate: source edit with no verification after it is flagged", () => {
   const lines = [user("fix the bug"), toolUse("Edit", { file_path: "C:/proj/src/app.ts" }), toolResult()];
@@ -642,7 +644,7 @@ test("stop gate: read-only commands are not a verification, whatever words they 
     'grep -n "\\"pass" bench.py | head -3; python - <<\'E\'\nprint(1)\nE',
     "echo start & npm test",
     'echo "== $(node --test tests/a.test.mjs 2>&1 | tail -1)"',
-    'ls -la a.wav; node -e "\nconsole.log(1)\n"',
+    'ls -la a.wav; node -e "\nrequire(`./a.js`)\n"',
   ]) assert.ok(ran(command), command);
 });
 
@@ -665,7 +667,7 @@ test("stop gate: a verification whose result is an error stays unverified and is
   assert.equal(analyze(rerun).unverifiedAfterEdit, false, "the last check decides");
   const dir = tmpdir();
   const transcript = path.join(dir, "t.jsonl");
-  fs.writeFileSync(transcript, lines("npm test", [toolResult("b1", true)]).join("\n") + "\n");
+  fs.writeFileSync(transcript, [...lines("npm test", [toolResult("b1", true)]), ...LOOK].join("\n") + "\n");
   const blocked = run("stop-gate.mjs", { transcript_path: transcript, last_assistant_message: "Done." });
   assert.equal(blocked.code, 2);
   assert.match(blocked.err, /last check failed: `npm test`/);
@@ -679,7 +681,7 @@ test("stop gate: a verification whose result is an error stays unverified and is
 test("stop gate: the security verdict must start a line", () => {
   const dir = tmpdir();
   const transcript = path.join(dir, "t.jsonl");
-  fs.writeFileSync(transcript, [user("fix"), toolUse("Edit", { file_path: "C:/proj/src/app.ts" }), toolResult(), toolUse("Bash", { command: "npm test" }), toolResult()].join("\n") + "\n");
+  fs.writeFileSync(transcript, [user("fix"), toolUse("Edit", { file_path: "C:/proj/src/app.ts" }), toolResult(), toolUse("Bash", { command: "npm test" }), toolResult(), ...LOOK].join("\n") + "\n");
   const gate = (last) => run("stop-gate.mjs", { transcript_path: transcript, last_assistant_message: last });
   assert.equal(gate("Done. Security gate: PASS\nReview: CLEAN").code, 2);
   assert.equal(gate("Done.\n  Security gate: PASS\nReview: CLEAN").code, 0);
@@ -717,7 +719,7 @@ test("stop gate: doc-only turns and earlier turns are ignored, UI files are repo
 test("stop gate script: blocks with exit 2, honours stop_hook_active and an explicit unverified statement", () => {
   const dir = tmpdir();
   const transcript = path.join(dir, "t.jsonl");
-  fs.writeFileSync(transcript, [user("fix"), toolUse("Edit", { file_path: "C:/proj/src/app.ts" }), toolResult()].join("\n") + "\n");
+  fs.writeFileSync(transcript, [user("fix"), toolUse("Edit", { file_path: "C:/proj/src/app.ts" }), toolResult(), ...LOOK].join("\n") + "\n");
   const blocked = run("stop-gate.mjs", { transcript_path: transcript, stop_hook_active: false, last_assistant_message: "Done." });
   assert.equal(blocked.code, 2);
   assert.match(blocked.err, /no verification command ran/);
@@ -764,7 +766,7 @@ test("stop gate script: a code change needs a self-review line, once, and has it
   const transcript = path.join(dir, "t.jsonl");
   fs.writeFileSync(
     transcript,
-    [user("add a refund endpoint"), toolUse("Edit", { file_path: "C:/proj/src/refund.ts" }), toolResult(), toolUse("Bash", { command: "npm test" }), toolResult()].join("\n") + "\n",
+    [user("add a refund endpoint"), toolUse("Edit", { file_path: "C:/proj/src/refund.ts" }), toolResult(), toolUse("Bash", { command: "npm test" }), toolResult(), ...LOOK].join("\n") + "\n",
   );
   const gate = (last, env = {}, extra = {}) => run("stop-gate.mjs", { transcript_path: transcript, last_assistant_message: last, ...extra }, env);
   const blocked = gate("Done.\nSecurity gate: PASS (quick)");
@@ -1021,12 +1023,339 @@ test("stop gate: many different unterminated heredoc words stay linear", () => {
 test("stop gate: the Security gate verdict takes the same line prefixes as the Review line", () => {
   const dir = tmpdir();
   const transcript = path.join(dir, "t.jsonl");
-  fs.writeFileSync(transcript, [user("fix"), toolUse("Edit", { file_path: "C:/proj/src/app.ts" }), toolResult(), toolUse("Bash", { command: "npm test" }), toolResult()].join("\n") + "\n");
+  fs.writeFileSync(transcript, [user("fix"), toolUse("Edit", { file_path: "C:/proj/src/app.ts" }), toolResult(), toolUse("Bash", { command: "npm test" }), toolResult(), ...LOOK].join("\n") + "\n");
   const gate = (last) => run("stop-gate.mjs", { transcript_path: transcript, last_assistant_message: last }).code;
   for (const verdict of ["> Security gate: PASS", "- Security gate: PASS", "* Security gate: PASS", "**Security gate:** PASS", "_Security gate: PASS_", "Done.\rSecurity gate: PASS"])
     assert.equal(gate(`${verdict}\nReview: CLEAN`), 0, verdict);
   for (const prose of ["Done. Security gate: PASS", "see the Security gate: PASS line", "Done - Security gate: PASS"])
     assert.equal(gate(`${prose}\nReview: CLEAN`), 2, prose);
+});
+
+// ---------------- stop gate: diff look, empty runs, trivial runs, subagents; the event log ----------------
+const EDIT = [toolUse("Edit", { file_path: "C:/proj/src/app.ts" }, "e1"), toolResult("e1")];
+const TEST_RUN = [toolUse("Bash", { command: "npm test" }, "t1"), toolResult("t1")];
+const bash = (command, id, isError = false, content = "ok") => [toolUse("Bash", { command }, id), toolResult(id, isError, content)];
+const fileOf = (dir, name, lines) => {
+  const p = path.join(dir, name);
+  fs.writeFileSync(p, lines.join("\n") + "\n");
+  return p;
+};
+const REVIEWED = "Done.\nReview: CLEAN\nSecurity gate: PASS";
+
+test("stop gate: a review needs the diff shown after the last edit", () => {
+  const looked = (...after) => analyze([user("fix"), ...EDIT, ...after]).lookedAfterEdit;
+  for (const command of [
+    "git diff",
+    "git diff HEAD -- src/app.ts | head -200",
+    "git --no-pager diff",
+    "git -C C:/proj diff",
+    "git show HEAD",
+    "gh pr diff 12",
+    "bossku review-packet",
+    '"C:/Users/x/bin/bossku.CMD" review-packet --project .',
+    "python -m bossku review-packet",
+    "npm test && git diff",
+    'git -C "C:/My Project/app" diff',
+    "git.exe diff",
+    '"C:/Program Files/Git/bin/git" diff',
+    "git -P diff",
+    "git -c core.pager=cat -c color.ui=never diff --cached",
+    "git diff -p --stat",
+    "git stash show -p",
+    "git diff 2>&1",
+    "GIT_PAGER=cat git diff",
+  ]) assert.equal(looked(...bash(command, "d1")), true, command);
+  for (const command of [
+    "git diff --stat",
+    "git diff --name-only",
+    "git diff --check",
+    "git show --stat HEAD",
+    "git status",
+    'echo "git diff"',
+    'grep -n "git diff" README.md',
+    "git log -3",
+    "git log -p",
+    "git show-ref",
+    "git stash show",
+    "git diff > out.patch",
+    "git diff >/dev/null",
+    "mygit diff",
+    "npm run git diff",
+  ]) assert.equal(looked(...bash(command, "d1")), false, command);
+  // Twenty options, or a long unclosed quote, are read in no time (a nested pattern doubled per option).
+  const started = Date.now();
+  assert.equal(looked(...bash(`git ${"-c a=b ".repeat(200)}diff`, "d1")), true);
+  assert.equal(looked(...bash(`git diff "${"x ".repeat(20000)}`, "d1")), true);
+  assert.ok(Date.now() - started < 1000, `${Date.now() - started} ms`);
+  assert.equal(looked(), false, "no look at all");
+  assert.equal(looked(...bash("git diff", "d1", true, "fatal: not a git repository")), false, "a look that failed showed nothing");
+  assert.equal(looked(...bash("git diff", "d1", true, "Permission for this action was denied")), false, "a denied look never ran");
+  assert.equal(analyze([user("fix"), ...bash("git diff", "d0"), ...EDIT]).lookedAfterEdit, false, "a look before the last edit does not count");
+  assert.equal(analyze([user("fix"), ...EDIT, toolUse("Bash", { command: "git diff" }, "d1")]).lookedAfterEdit, true, "no result yet counts, as for checks");
+  assert.equal(analyze([user("explain"), ...bash("ls", "l1")]).lookedAfterEdit, true, "no edit, nothing to look at");
+  assert.equal(analyze([user("fix"), ...EDIT, toolUse("PowerShell", { command: "git diff" }, "p1"), toolResult("p1")]).lookedAfterEdit, true);
+});
+
+test("stop gate script: a Review line with no diff shown is sent back, with its own off switch", () => {
+  const dir = tmpdir();
+  const noLook = fileOf(dir, "a.jsonl", [user("fix"), ...EDIT, ...TEST_RUN]);
+  const blocked = run("stop-gate.mjs", { transcript_path: noLook, last_assistant_message: REVIEWED });
+  assert.equal(blocked.code, 2);
+  assert.match(blocked.err, /review gate: 1 source file\(s\) changed this turn \(src\/app\.ts\) and the diff was not shown after the last edit/);
+  assert.match(blocked.err, /run `bossku review-packet` \(or `git diff`\)/);
+  assert.doesNotMatch(blocked.err, /the reply has no review line|no verification command ran|security gate \(must rule\)/);
+  assert.equal(run("stop-gate.mjs", { transcript_path: noLook, last_assistant_message: REVIEWED }, { BOSSKU_REVIEW_LOOK: "off" }).code, 0);
+  assert.equal(run("stop-gate.mjs", { transcript_path: noLook, last_assistant_message: REVIEWED }, { BOSSKU_REVIEW_GATE: "off" }).code, 0);
+  assert.equal(run("stop-gate.mjs", { transcript_path: noLook, last_assistant_message: REVIEWED, stop_hook_active: true }).code, 0, "once per turn");
+  const withLook = fileOf(dir, "b.jsonl", [user("fix"), ...EDIT, ...TEST_RUN, ...LOOK]);
+  assert.equal(run("stop-gate.mjs", { transcript_path: withLook, last_assistant_message: REVIEWED }).code, 0);
+  const neither = run("stop-gate.mjs", { transcript_path: noLook, last_assistant_message: "Done.\nSecurity gate: PASS" });
+  assert.match(neither.err, /the reply has no review line\. Show the change first/);
+  const lineOnly = run("stop-gate.mjs", { transcript_path: withLook, last_assistant_message: "Done.\nSecurity gate: PASS" });
+  assert.match(lineOnly.err, /the reply has no review line\. Review your own diff/, "the diff was shown: only the line is asked for");
+  const stale = fileOf(dir, "c.jsonl", [user("fix"), ...EDIT, ...LOOK, toolUse("Edit", { file_path: "C:/proj/src/app.ts" }, "e2"), toolResult("e2"), ...TEST_RUN]);
+  assert.equal(run("stop-gate.mjs", { transcript_path: stale, last_assistant_message: REVIEWED }).code, 2, "an edit after the look makes it stale");
+});
+
+test("stop gate: a test run that collected nothing leaves the edit unverified", () => {
+  const state = (command, output) => analyze([user("fix"), ...EDIT, ...bash(command, "t1", false, output)]);
+  for (const [command, output] of [
+    ["python -m unittest discover -s nothing", "\n----------------------------------------------------------------------\nRan 0 tests in 0.000s\n\nOK\n"],
+    ["pytest -k nope", "collected 0 items\n\n============ no tests ran in 0.01s ============"],
+    ["npx mocha missing/", "\n\n  0 passing (1ms)\n"],
+    ["npx jest --passWithNoTests x", "No tests found, exiting with code 0"],
+    ["npx vitest run --passWithNoTests", "No test files found, exiting with code 0\r\n"],
+    ["node --test nothing/", "ℹ tests 0\r\nℹ suites 0\r\nℹ pass 0\r\n"],
+    ["phpunit --filter Nope", "No tests executed!"],
+  ]) {
+    const r = state(command, output);
+    assert.equal(r.unverifiedAfterEdit, true, command);
+    assert.equal(r.emptyCommand, command, command);
+    assert.equal(r.failedCommand, "", command);
+  }
+  for (const [command, output] of [
+    ["python -m unittest", "Ran 12 tests in 0.300s\n\nOK"],
+    ["pytest", "collected 10 items\n10 passed in 0.2s"],
+    ["npx mocha", "  10 passing (12ms)"],
+    ["cargo test", "running 0 tests\n\ntest result: ok. 0 passed\n\nrunning 3 tests\ntest result: ok. 3 passed"],
+    ["go test ./...", "?   \texample.com/x\t[no test files]\nok  \texample.com/y\t0.2s"],
+    ["node --test", "ℹ tests 104\nℹ pass 103"],
+    ["npm run lint", "0 problems"],
+    ["npm test", "Ran 0 tests\n" + "x".repeat(5000)],
+    // one package of a monorepo has no tests, another ran 41: the run as a whole is real
+    ["npx jest", "No tests found, exiting with code 0\n\nTests:       41 passed, 41 total"],
+    ["npx mocha -r pkg/a -r pkg/b", "  0 passing (1ms)\n\n  12 passing (30ms)"],
+    ["pytest", "collected 0 items\n\ncollected 7 items\n7 passed in 0.1s"],
+    // the words in a linter's or a build's output are not a test run at all
+    ["npx eslint .", "src/a.test.js  1:1  warning  No tests found in this file"],
+    ["npm run build", "0 passing checks skipped\nbuilt in 2s"],
+  ]) {
+    const r = state(command, output);
+    assert.equal(r.unverifiedAfterEdit, false, command);
+    assert.equal(r.emptyCommand, "", command);
+  }
+  const rerun = analyze([user("fix"), ...EDIT, ...bash("pytest -k nope", "t1", false, "collected 0 items"), ...bash("pytest", "t2", false, "3 passed")]);
+  assert.equal(rerun.unverifiedAfterEdit, false, "the last check decides");
+  const dir = tmpdir();
+  const transcript = fileOf(dir, "t.jsonl", [user("fix"), ...EDIT, ...bash("pytest -k nope", "t1", false, "collected 0 items\nno tests ran"), ...LOOK]);
+  const blocked = run("stop-gate.mjs", { transcript_path: transcript, last_assistant_message: REVIEWED });
+  assert.equal(blocked.code, 2);
+  assert.match(blocked.err, /the last check ran no tests: `pytest -k nope` collected nothing after the last edit/);
+});
+
+test("stop gate: a one-liner that only prints a literal is not a check", () => {
+  for (const command of [
+    'python -c "print(1)"',
+    "python -c 'print(\"ok\")'",
+    'python3 -c "pass"',
+    "node -e \"console.log('done')\"",
+    'node -e "console.log(1 + 1)"',
+    'py -c ""',
+    "ruby -e \"puts 'ok'\"",
+    'C:/Python312/python.exe -c "print(42)"',
+  ]) assert.ok(!checked(command), command);
+  for (const command of [
+    'python -c "import app; print(app.total([1]))"',
+    'python -c "print(app.total([1]))"',
+    "node -e \"require('./a.js')\"",
+    "python check.py",
+    'python -c "print(1)" && npm test',
+    "python - <<'E'\nprint(1)\nE",
+  ]) assert.ok(checked(command), command);
+  // A long run of spaces in the argument is read in no time (a nested pattern took 12 s at 200 spaces).
+  const started = Date.now();
+  for (const width of [200, 20000]) assert.ok(checked(`python -c "print(${" ".repeat(width)}x)"`), `width ${width}`);
+  assert.ok(Date.now() - started < 1000, `${Date.now() - started} ms`);
+});
+
+test("stop gate script: a subagent that edited code must run it too, and owes no review or security line", () => {
+  const dir = tmpdir();
+  const side = (lines) => lines.map((l) => JSON.stringify({ ...JSON.parse(l), isSidechain: true }));
+  const agent = path.join(dir, "agent-abc.jsonl");
+  const main = fileOf(dir, "main.jsonl", [user("build it"), ...EDIT]); // the parent's own unverified edit: not this hook's business
+  const input = { hook_event_name: "SubagentStop", transcript_path: main, agent_transcript_path: agent, agent_type: "executor", last_assistant_message: "Implemented." };
+  fs.writeFileSync(agent, side([user("Implement the refund endpoint"), ...EDIT]).join("\n") + "\n");
+  const blocked = run("stop-gate.mjs", input);
+  assert.equal(blocked.code, 0, "a subagent is kept working through the JSON decision, not exit 2");
+  const out = JSON.parse(blocked.out);
+  assert.equal(out.decision, "block");
+  assert.match(out.reason, /^BosskuAI stop gate: 1 source file\(s\) changed this turn \(src\/app\.ts\) but no verification command ran after the last edit/);
+  assert.doesNotMatch(out.reason, /review gate|security gate/);
+  assert.equal(run("stop-gate.mjs", { ...input, last_assistant_message: "Implemented. Not verified: no test runner here." }).out, "");
+  assert.equal(run("stop-gate.mjs", { ...input, stop_hook_active: true }).out, "");
+  assert.equal(run("stop-gate.mjs", input, { BOSSKU_STOP_GATE: "off" }).out, "");
+  // Asked once per run, even if the host never sets stop_hook_active: the ask is in the subagent's own transcript.
+  const asked = JSON.stringify({ type: "user", isSidechain: true, message: { role: "user", content: `Stop hook feedback: ${out.reason}` } });
+  fs.writeFileSync(agent, side([user("Implement the refund endpoint"), ...EDIT]).concat(asked).join("\n") + "\n");
+  assert.equal(run("stop-gate.mjs", input).out, "", "not asked a second time");
+  const shown = JSON.stringify({ type: "user", isSidechain: true, message: { role: "user", content: [{ type: "tool_result", tool_use_id: "r1", content: "const OWN_BLOCK = 'BosskuAI stop gate: ';" }] } });
+  fs.writeFileSync(agent, side([user("Implement the refund endpoint"), ...EDIT]).concat(shown).join("\n") + "\n");
+  assert.equal(JSON.parse(run("stop-gate.mjs", input).out).decision, "block", "a tool result that shows the words is not the ask");
+  fs.writeFileSync(agent, side([user("Implement the refund endpoint"), ...EDIT, ...TEST_RUN]).join("\n") + "\n");
+  const done = run("stop-gate.mjs", input);
+  assert.deepEqual([done.code, done.out, done.err], [0, "", ""]);
+  const noPath = run("stop-gate.mjs", { ...input, agent_transcript_path: undefined });
+  assert.deepEqual([noPath.code, noPath.out, noPath.err], [0, "", ""], "without its own transcript nothing is judged, never the parent's");
+});
+
+test("event log: the stop gate records blocks, passes, what a push-back left open and its own crash", () => {
+  const dir = tmpdir();
+  const log = path.join(dir, "log", "events.jsonl");
+  const env = { BOSSKU_EVENTS_FILE: log };
+  const events = () => (fs.existsSync(log) ? fs.readFileSync(log, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+  const last = () => events().at(-1);
+  const who = { session_id: "s-1", cwd: "C:/Proj/App" };
+  const unverified = fileOf(dir, "u.jsonl", [user("fix the secret-feature"), ...EDIT]);
+
+  run("stop-gate.mjs", { ...who, transcript_path: unverified, last_assistant_message: "Done." }, env);
+  assert.equal(events().length, 1);
+  assert.match(last().ts, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
+  assert.deepEqual({ ...last(), ts: "" }, { v: 1, ts: "", hook: "stop-gate", event: "block", session: "s-1", project: projectKey("C:/Proj/App"), kinds: ["verify", "security", "review"] });
+  assert.doesNotMatch(fs.readFileSync(log, "utf8"), /app\.ts|secret-feature|Done\.|Proj/, "metadata only");
+
+  const failed = fileOf(dir, "f.jsonl", [user("fix"), ...EDIT, ...bash("npm test", "t1", true, "1 failing"), ...LOOK]);
+  run("stop-gate.mjs", { ...who, transcript_path: failed, last_assistant_message: REVIEWED }, env);
+  assert.deepEqual([last().kinds, last().failed, last().empty], [["verify"], true, undefined]);
+  const empty = fileOf(dir, "e.jsonl", [user("fix"), ...EDIT, ...bash("pytest -k x", "t1", false, "collected 0 items"), ...LOOK]);
+  run("stop-gate.mjs", { ...who, transcript_path: empty, last_assistant_message: REVIEWED }, env);
+  assert.deepEqual([last().kinds, last().failed, last().empty], [["verify"], undefined, true]);
+
+  const good = fileOf(dir, "g.jsonl", [user("fix"), ...EDIT, ...TEST_RUN, ...LOOK]);
+  run("stop-gate.mjs", { ...who, transcript_path: good, last_assistant_message: REVIEWED }, env);
+  assert.deepEqual([last().event, last().via], ["pass", "check"]);
+  const stated = fileOf(dir, "s.jsonl", [user("fix"), ...EDIT, ...LOOK]);
+  run("stop-gate.mjs", { ...who, transcript_path: stated, last_assistant_message: `Not verified: no runner here.\n${REVIEWED}` }, env);
+  assert.deepEqual([last().event, last().via], ["pass", "statement"]);
+
+  const pushBack = JSON.stringify({ type: "user", isMeta: true, message: { role: "user", content: "Stop hook feedback:\nBosskuAI stop gate: 1 source file(s) changed this turn" } });
+  const obeyed = fileOf(dir, "o.jsonl", [user("fix"), ...EDIT, pushBack, ...TEST_RUN, ...LOOK]);
+  const second = run("stop-gate.mjs", { ...who, transcript_path: obeyed, stop_hook_active: true, last_assistant_message: REVIEWED }, env);
+  assert.equal(second.code, 0);
+  assert.deepEqual([last().event, last().still], ["after-block", []]);
+  const ignored = fileOf(dir, "i.jsonl", [user("fix"), ...EDIT, pushBack]);
+  assert.equal(run("stop-gate.mjs", { ...who, transcript_path: ignored, stop_hook_active: true, last_assistant_message: "Done." }, env).code, 0, "never blocks twice");
+  assert.deepEqual([last().event, last().still], ["after-block", ["verify", "security", "review"]]);
+
+  const count = events().length;
+  run("stop-gate.mjs", { transcript_path: unverified, last_assistant_message: "Done." }, env); // no session: a hand-run or a test
+  run("stop-gate.mjs", { ...who, transcript_path: unverified, last_assistant_message: "Done." }, { ...env, BOSSKU_EVENTS: "off" });
+  const docs = fileOf(dir, "d.jsonl", [user("fix the readme"), toolUse("Edit", { file_path: "C:/proj/README.md" }), toolResult()]);
+  run("stop-gate.mjs", { ...who, transcript_path: docs, last_assistant_message: "Done." }, env); // nothing at stake: no line
+  assert.equal(events().length, count);
+
+  const sub = run("stop-gate.mjs", { ...who, hook_event_name: "SubagentStop", agent_transcript_path: unverified, last_assistant_message: "Done." }, env);
+  assert.equal(JSON.parse(sub.out).decision, "block");
+  assert.deepEqual([last().kinds, last().subagent], [["verify"], true]);
+});
+
+test("event log: the guard records a deny and an ask by reason, never the command", () => {
+  const dir = tmpdir();
+  const log = path.join(dir, "events.jsonl");
+  const env = { BOSSKU_EVENTS_FILE: log };
+  const call = (command, extra = {}) => run("guard.mjs", { cwd: dir, tool_name: "Bash", tool_input: { command }, ...extra }, env);
+  call("git reset --hard HEAD~3 # secret-branch", { session_id: "s-2" });
+  call("git push origin feature/secret-branch", { session_id: "s-2" });
+  call("git status", { session_id: "s-2" });
+  call("git reset --hard"); // no session id: not logged
+  const raw = fs.readFileSync(log, "utf8");
+  const events = raw.split("\n").filter(Boolean).map((l) => JSON.parse(l));
+  assert.deepEqual(events.map((e) => [e.hook, e.event, e.rule, e.host, e.session]), [
+    ["guard", "deny", "destroys uncommitted changes", "claude", "s-2"],
+    ["guard", "ask", "pushes commits to a remote", "claude", "s-2"],
+  ]);
+  assert.doesNotMatch(raw, /secret-branch|HEAD~3/);
+  assert.equal(ruleLabel("would commit credential file(s) .env, id_rsa; add it to .gitignore"), "would commit a credential file");
+  assert.equal(ruleLabel('recursive delete of "C:/Users/x/Documents" (outside the project or a protected path)'), "recursive delete outside the project or of a protected path");
+  assert.equal(ruleLabel("prunes Docker state"), "prunes Docker state");
+});
+
+test("event log: the writer needs a session, keeps one older file and never throws", () => {
+  const dir = tmpdir();
+  const log = path.join(dir, "deep", "events.jsonl");
+  // Set and restore the two variables one by one: replacing process.env itself cuts it off from the real environment.
+  const saved = { BOSSKU_EVENTS_FILE: process.env.BOSSKU_EVENTS_FILE, BOSSKU_EVENTS: process.env.BOSSKU_EVENTS };
+  try {
+    process.env.BOSSKU_EVENTS_FILE = log;
+    delete process.env.BOSSKU_EVENTS;
+    logEvent({ cwd: dir }, "guard", "deny");
+    assert.equal(fs.existsSync(log), false, "no session id, no line");
+    logEvent({ conversation_id: "c-1", cwd: dir }, "guard", "deny", { rule: "x" });
+    assert.equal(JSON.parse(fs.readFileSync(log, "utf8")).session, "c-1");
+    fs.writeFileSync(log, "x".repeat(1_000_001));
+    logEvent({ session_id: "s", cwd: dir }, "guard", "ask");
+    assert.equal(fs.statSync(log + ".1").size, 1_000_001, "the full file is kept as .1");
+    assert.equal(fs.readFileSync(log, "utf8").split("\n").filter(Boolean).length, 1);
+    process.env.BOSSKU_EVENTS_FILE = path.join(log, "not-a-folder", "events.jsonl"); // its parent is a file
+    assert.doesNotThrow(() => logEvent({ session_id: "s" }, "guard", "deny"));
+    assert.doesNotThrow(() => logEvent(null, "guard", "deny"));
+  } finally {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+  // A crash is logged with its text and none of the paths in it.
+  const text = errorText(new Error("EISDIR: illegal operation on a directory, open 'C:\\Users\\someone\\proj\\t.jsonl' and /home/someone/x"));
+  assert.equal(text, "Error: EISDIR: illegal operation on a directory, open <text> and <path>");
+  // A JSON error quotes a piece of what it read: that piece never reaches the log.
+  let parseError;
+  try {
+    JSON.parse("fix the secret-feature now");
+  } catch (e) {
+    parseError = errorText(e);
+  }
+  assert.doesNotMatch(parseError, /secret|fix the/);
+  assert.match(parseError, /^SyntaxError: /);
+  assert.equal(errorText("x".repeat(500)).length, 200);
+  assert.equal(projectKey(""), "");
+  assert.equal(projectKey("C:\\Proj\\App\\"), projectKey("c:/proj/app"));
+  assert.notEqual(projectKey("C:/Proj/App"), projectKey("C:/Proj/Other"));
+  assert.match(projectKey("C:/Proj/App"), /^[0-9a-f]{12}$/);
+});
+
+test("post-edit: an edit that switches a test off is named; a conditional skip and a Write are not", () => {
+  const spec = "C:/proj/tests/app.test.ts";
+  assert.deepEqual(newSkips(spec, { old_string: "it('adds', () => {", new_string: "it.skip('adds', () => {" }), ["it.skip"]);
+  assert.deepEqual(newSkips("C:/proj/tests/test_app.py", { old_string: "def test_a():", new_string: "@pytest.mark.skip\ndef test_a():" }), ["@pytest.mark.skip"]);
+  assert.deepEqual(newSkips(spec, { edits: [{ old_string: "a", new_string: "a" }, { old_string: "describe(", new_string: "xdescribe(" }] }), ["xdescribe("]);
+  assert.deepEqual(newSkips(spec, { old_string: "it.skip('a')", new_string: "it.skip('a', fn)" }), [], "it was skipped before");
+  for (const added of ["@unittest.skipUnless(shutil.which('git'), 'no git')", "@pytest.mark.skipif(sys.platform == 'win32')", "if !docker { t.Skip() }", "self.skipTest('no network')"])
+    assert.deepEqual(newSkips("C:/proj/tests/test_app.py", { old_string: "", new_string: added }), [], added);
+  assert.deepEqual(newSkips("C:/proj/src/app.ts", { old_string: "", new_string: "it.skip('a')" }), [], "not a test file");
+  assert.deepEqual(newSkips(spec, { content: "it.skip('a')" }), [], "a Write has no before text");
+  assert.deepEqual(newSkips(spec, undefined), []);
+
+  const dir = tmpdir();
+  const file = path.join(dir, "tests", "app.test.ts");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, "it.skip('adds', () => {});\n");
+  const log = path.join(dir, "events.jsonl");
+  const r = run("post-edit.mjs", { session_id: "s-3", cwd: dir, tool_input: { file_path: file, old_string: "it('adds'", new_string: "it.skip('adds'" } }, { BOSSKU_EVENTS_FILE: log });
+  assert.equal(r.code, 0);
+  assert.match(JSON.parse(r.out).hookSpecificOutput.additionalContext, /switches a test off \(it\.skip\)\. A skipped test proves nothing/);
+  assert.deepEqual(JSON.parse(fs.readFileSync(log, "utf8").trim()).kind, "skip-marker");
+  const plain = run("post-edit.mjs", { cwd: dir, tool_input: { file_path: file, old_string: "a", new_string: "b" } });
+  assert.deepEqual([plain.code, plain.out], [0, ""]);
 });
 
 // ---------------- session start ----------------

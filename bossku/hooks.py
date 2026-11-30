@@ -48,6 +48,8 @@ HARNESS_EVENTS = (
     ("PreToolUse", "Bash|PowerShell", "guard.mjs", 10),
     ("PostToolUse", "Write|Edit|MultiEdit|NotebookEdit", "post-edit.mjs", 30),
     ("Stop", None, "stop-gate.mjs", 15),
+    # The same script on a subagent's own transcript: the run-your-code check only (it reads hook_event_name).
+    ("SubagentStop", None, "stop-gate.mjs", 15),
 )
 # The unambiguous destructive commands, kept even when the hooks are off. Each one is a `perm` of a rule in
 # hooks/guard.mjs, and tests/hooks.test.mjs fails when an entry has no matching guard rule.

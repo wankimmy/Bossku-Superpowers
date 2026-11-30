@@ -49,6 +49,44 @@ RUNS_PATH = re.compile(
 # after shell keywords and plain wrappers (`if ./check.sh`, `sudo ./x.sh`), NAME=value assignments and `timeout N`.
 RUNS_SCRIPT = re.compile(r"^\s*(?:(?:then|do|else|elif|if|while|until|!|\{|sudo|time|env|exec|nohup|command)\s+)*"
                          r"(?:\w+=\S*\s+)*(?:timeout\s+\S+\s+)?\./[\w./-]+\.(?:sh|py)\b", re.I)
+# An interpreter one-liner that only prints a literal, or does nothing, runs none of the project's code
+# (`python -c "print('ok')"`, `node -e "console.log(1)"`). Read in plain steps, never one nested pattern, so a long
+# run of spaces in the argument stays cheap. Same rule as trivialRun in hooks/stop-gate.mjs.
+ONE_LINER = re.compile(
+    r"""^\s*(?:\S*[\\/])?(?:python3?|py|node|deno|bun|ruby|php|perl)(?:\.exe)?["']?\s+-(?:c|e|r)\s+(["'])(.*)\1\s*$""",
+    re.I | re.S)
+_PRINT_CALL = re.compile(r"^(?:print|console\.log|puts|echo)(?![\w.])(.*)$", re.S)
+_LITERAL = re.compile(r"""^(?:"[^"]*"|'[^']*'|[\d\s+*/.-]+)$""")
+
+
+def _trivial_run(part: str) -> bool:
+    line = ONE_LINER.match(part)
+    if not line:
+        return False
+    body = line.group(2).strip().removesuffix(";").strip()
+    if body in ("", "pass", "true", "1"):
+        return True
+    call = _PRINT_CALL.match(body)
+    if not call:
+        return False
+    arg = call.group(1).strip()
+    if arg.startswith("(") and arg.endswith(")"):
+        arg = arg[1:-1].strip()
+    return arg == "" or bool(_LITERAL.match(arg))
+
+
+# A test run that collected nothing proves nothing. The phrase must come from a test runner's command (a linter may
+# quote it), and the same output must not show tests that did run: a monorepo prints "No tests found" for one package
+# beside "41 passed" for another. Same rules as EMPTY_RUN_RE, RAN_SOME_RE and TEST_RUNNER in hooks/stop-gate.mjs.
+EMPTY_RUN = re.compile(
+    r"\bRan 0 tests\b|\bcollected 0 items\b|\bno tests ran\b|\bNo tests found\b|\bNo test files found\b"
+    r"|\bNo tests executed\b|^\s*0 passing\b|^[ℹ#]\s*tests 0\s*$", re.I | re.M)
+RAN_SOME = re.compile(
+    r"\bRan [1-9]\d* tests?\b|\b[1-9]\d* (?:passed|passing|failed|failing)\b|\bcollected [1-9]\d* items?\b"
+    r"|^[ℹ#]\s*(?:pass|fail) [1-9]", re.I | re.M)
+TEST_RUNNER = re.compile(
+    r"\b(?:pytest|unittest|vitest|jest|mocha|ava|phpunit|pest|rspec|artisan\s+test|composer\s+test)\b"
+    r"|\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:test|e2e)\b|\bnode\s+--test\b|\bplaywright\s+test\b|\bdeno\s+test\b", re.I)
 # The request asks for something to be changed or made (as opposed to explained or reviewed).
 CHANGE_REQUEST = re.compile(
     r"\b(?:fix|implement|add|write|create|build|refactor|update|change|modify|patch|rename|remove|convert|migrate|extend|make)\b",
@@ -74,6 +112,11 @@ VERIFY_REASON = (
 FAILED_REASON = (
     "BosskuAI verify gate: you ran `{command}` after your last change and it failed. Read the error it printed, fix "
     "the cause, run it again until it passes, then say what you ran. If it cannot pass here, say exactly why."
+)
+EMPTY_REASON = (
+    "BosskuAI verify gate: you ran `{command}` after your last change and it ran no tests, so it proves nothing. Run a "
+    "check that exercises the change (the project's tests, or one short script), read the real output, then say what "
+    "you ran. If nothing can be run here, say exactly why."
 )
 SECURITY_REASON = (
     "BosskuAI security gate: you changed code, dependencies or infra config and the reply has no security verdict "
@@ -170,12 +213,15 @@ NOT_RUN = re.compile(
 
 
 def _result_state(block: dict):
-    """False for a result that came back fine, True for an error, "not_run" for an error that says the command never ran."""
-    if block.get("is_error") is not True:
-        return False
+    """False for a result that came back fine, True for an error, "not_run" for an error that says the command never ran,
+    "no_tests" for a result that came back fine whose end says no test was collected and shows none that ran (it only
+    counts for a test runner's command, see _check_state)."""
     content = block.get("content")
     text = content if isinstance(content, str) else "\n".join(
         str(b.get("text", "")) for b in content if isinstance(b, dict)) if isinstance(content, list) else ""
+    if block.get("is_error") is not True:
+        tail = text[-4000:]
+        return "no_tests" if EMPTY_RUN.search(tail) and not RAN_SOME.search(tail) else False
     return "not_run" if NOT_RUN.search(text[:500]) else True
 
 
@@ -253,14 +299,15 @@ def _is_code_edit(name: str, args: dict, project: str = "") -> bool:
 def _is_check(name: str, args: dict) -> bool:
     """A shell command with a segment that runs code or a test runner; `cat pytest.ini` and `echo pytest` run nothing."""
     return name in SHELL_TOOLS and any((RUNS_CODE.search(part) or RUNS_PATH.search(part) or RUNS_SCRIPT.search(part))
-                                       and not READS_ONLY.search(part)
+                                       and not READS_ONLY.search(part) and not _trivial_run(part)
                                        for part in _command_segments(str(args.get("command", "")), name == "PowerShell"))
 
 
 def _verification(calls, project: str = "", errors: dict | None = None) -> tuple[str, str]:
     """(state, command): `no_code_change`, `unverified` (nothing ran after the last code edit), `failed_verification`
-    (the last check after it came back as an error; the command is named) or `verified`. A check with no result in the
-    transcript counts as passed, so a transcript shape this code does not know can never trap a session."""
+    (the last check after it came back as an error; the command is named), `empty_verification` (the last check ran
+    no tests; the command is named) or `verified`. A check with no result in the transcript counts as passed, so a
+    transcript shape this code does not know can never trap a session."""
     last_edit, checks = None, []
     for index, call in enumerate(calls):
         name, args = call
@@ -275,14 +322,31 @@ def _verification(calls, project: str = "", errors: dict | None = None) -> tuple
     ran = [call for call in checks if errors.get(getattr(call, "id", "")) != "not_run"]
     if not ran:
         return "unverified", ""
-    if errors.get(getattr(ran[-1], "id", "")):
-        return "failed_verification", " ".join(str(ran[-1][1].get("command", "")).split())
+    last = _check_state(ran[-1], errors)
+    command = " ".join(str(ran[-1][1].get("command", "")).split())
+    if last == "no_tests":
+        return "empty_verification", command
+    if last:
+        return "failed_verification", command
     return "verified", ""
 
 
+def _check_state(call, errors: dict):
+    """A check's result: None (no result in the transcript), False (fine), True (an error), "not_run", or "no_tests"
+    when a test runner's command collected nothing. The same words from a linter or a build are an ordinary pass."""
+    state = errors.get(getattr(call, "id", ""))
+    if state == "no_tests" and not TEST_RUNNER.search(str(call[1].get("command", ""))):
+        return False
+    return state
+
+
+NOT_VERIFIED = ("unverified", "failed_verification", "empty_verification")
+
+
 def _unverified(calls, project: str = "", errors: dict | None = None) -> bool:
-    """True when code was edited and no command that runs code followed the last edit, or the last one failed."""
-    return _verification(calls, project, errors)[0] in ("unverified", "failed_verification")
+    """True when code was edited and no command that runs code followed the last edit, or the last one failed or ran
+    no tests."""
+    return _verification(calls, project, errors)[0] in NOT_VERIFIED
 
 
 def _needs_security(calls, project: str = "") -> bool:
@@ -470,11 +534,12 @@ def decide(transcript_lines, project: str = "") -> tuple[str, str] | None:
     """The reminder to send now as (kind, reason), or None to let the agent finish."""
     turn = _scan(transcript_lines)
     state, failed = _verification(turn.calls, project, turn.errors)
-    unverified = state in ("unverified", "failed_verification")
+    unverified = state in NOT_VERIFIED
     if unverified and turn.blocks["verify"] < LIMITS["verify"]:
-        if state == "failed_verification":
+        if state in ("failed_verification", "empty_verification"):
             from bossku.redact import redact_command   # not at module scope: only a failed check needs it
-            return "verify", FAILED_REASON.format(command=redact_command(failed[:2000])[:200])   # cut first: masking a huge command is slow
+            reason = FAILED_REASON if state == "failed_verification" else EMPTY_REASON
+            return "verify", reason.format(command=redact_command(failed[:2000])[:200])   # cut first: masking a huge command is slow
         return "verify", VERIFY_REASON
     if not unverified and turn.blocks["paste"] < LIMITS["paste"] and _pasted(turn.request, turn.calls, turn.reply):
         return "paste", PASTE_REASON
@@ -517,21 +582,26 @@ def _turn_lines(path: str, block: int = 1 << 19) -> list[str]:
         return _lines_of(fh.read())
 
 
-def gate_output(payload_text: str) -> dict:
-    """What a Claude Code `Stop` hook prints: nothing to let the agent finish, or a block with the reason."""
+def gate_decision(payload_text: str) -> tuple[str, str] | None:
+    """(kind, reason) of the reminder a `Stop` hook payload calls for, or None to let the agent finish."""
     if os.environ.get("BOSSKU_VERIFY_GATE", "1") == "0":
-        return {}
+        return None
     try:
         payload = json.loads(payload_text) if payload_text.strip() else {}
         if not isinstance(payload, dict):
-            return {}
+            return None
         path = payload.get("transcript_path")
         lines = _turn_lines(path) if isinstance(path, str) and path else []
         if payload.get("stop_hook_active") and sum(_scan(lines).blocks.values()) == 0:
-            return {}   # a reminder was already sent but the transcript does not show it: never risk a loop
+            return None   # a reminder was already sent but the transcript does not show it: never risk a loop
         cwd = payload.get("cwd")
         project = os.environ.get("CLAUDE_PROJECT_DIR") or (cwd if isinstance(cwd, str) else "")
-        decision = decide(lines, project)
+        return decide(lines, project)
     except Exception:  # noqa: BLE001 - a reminder is a convenience: whatever goes wrong, let the agent finish
-        return {}
+        return None
+
+
+def gate_output(payload_text: str) -> dict:
+    """What a Claude Code `Stop` hook prints: nothing to let the agent finish, or a block with the reason."""
+    decision = gate_decision(payload_text)
     return {"decision": "block", "reason": decision[1]} if decision else {}

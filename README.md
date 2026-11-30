@@ -74,7 +74,8 @@ Bossku builds on what Claude Code already has. Here is what is built in and what
 Good to know:
 
 - **The guard only sees the command the agent types.** A push hidden inside a script (`bash push.sh`) is not seen.
-- **The security and review lines are format checks.** When a turn changed code, the agent is sent back once if it wrote no `Security gate:` line or no `Review: CLEAN | FIXED <n> | OPEN <n>` line from a review of its own diff. Bossku checks the lines are there, not that a real review happened. It does not run a scanner.
+- **The security and review lines are format checks.** When a turn changed code, the agent is sent back once if it wrote no `Security gate:` line or no `Review: CLEAN | FIXED <n> | OPEN <n>` line from a review of its own diff. Bossku checks that the lines are there and that the diff was shown after the last edit (`bossku review-packet` or `git diff`), not that a real review happened. It does not run a scanner.
+- **What the gates did is on record.** `bossku stats` shows how often a gate sent the agent back, whether it did what was asked, and any hook that crashed. The log is metadata only (no prompt, command or file path) and stays on your machine; `BOSSKU_EVENTS=off` turns it off.
 - **Claude Code gets the most.** The guard also runs in Codex, Cursor and OpenCode, but there it is only unit-tested, not yet tried inside those apps. OMP gets the skills only.
 
 ## Quick start
@@ -148,6 +149,9 @@ More in [memory and Obsidian](docs/memory.md).
 | `bossku hooks install` / `uninstall` | Add or remove the hooks |
 | `bossku resume` | Show the brief of a Codex task that hit its usage limit |
 | `bossku evidence --transcript <path>` | Show what ran in the last turn: code edits, checks, and whether the last check passed |
+| `bossku review-packet` | Print what a review needs about the uncommitted change: files, risk flags, switched-off tests and the diff |
+| `bossku stats` | Show what the hooks did in the last 7 days: blocks, passes, denials and hook errors |
+| `bossku cite-check <file>` | Check that each `path:line` citation in a text names a real file and line |
 | `bossku doctor --project .` | Check your setup |
 | `bossku update` | Refresh installed skills (run after `git pull`) |
 

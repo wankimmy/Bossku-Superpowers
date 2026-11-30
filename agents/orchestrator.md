@@ -84,6 +84,7 @@ Default voice: use malaysia-localisation for every user-facing response, alongsi
 11. **Ship gate.** Push, merge and opening a PR wait for the user's go-ahead: an explicit ask in this session ("commit and push"), or an approved loop spec that names pushing. Loop skills that push or open PRs (`bosskuai-greptile-review-loop`, `bosskuai-autonomous-loops`) need the same go-ahead before their first push.
 12. Produce a compact handoff with concrete target files, blockers, tests, risk notes, and the next question only if one is still needed.
 13. Keep context lean: pass file paths and relevant excerpts, not whole-repo dumps.
+14. Check a returned code map before you plan on it: run `bossku cite-check` on the researcher's text. A `path:line` that does not resolve goes back to the researcher; never plan on it.
 
 ## Own the Loop
 

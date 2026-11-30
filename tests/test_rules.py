@@ -189,7 +189,7 @@ class RuleGateRobustnessTests(unittest.TestCase):
         self.assertEqual(gate_output("[" * 100000), {})
 
     def test_the_hook_commands_never_exit_with_an_error_code(self):
-        for command, target in (("verify-gate", "bossku.cli.gate_output"), ("skill-hint", "bossku.cli.hook_output")):
+        for command, target in (("verify-gate", "bossku.cli.gate_decision"), ("skill-hint", "bossku.cli.hook_output")):
             with self.subTest(command=command), mock.patch(target, side_effect=RuntimeError("boom")), \
                     mock.patch("sys.stdin", io.StringIO("{}")), contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(main([command]), 0)

@@ -17,8 +17,15 @@
 // Review gate: a turn that edited source files must end with a `Review: CLEAN | FIXED <n> | OPEN <n>` line from a
 // self-review of its own diff. It checks that the line is there, not that the review was good. All asks go out in
 // one block, so a turn costs at most one extra round. Off switch: BOSSKU_REVIEW_GATE=off.
+//
+// The review must have something to read: after the last source edit the turn has to show the diff (`bossku
+// review-packet`, a `git diff` or `git show` that prints content, or `gh pr diff`). A `Review:` line with no diff shown
+// after the last edit is sent back like a missing one. Off switch for this part only: BOSSKU_REVIEW_LOOK=off.
+//
+// SubagentStop runs the same script on the subagent's own transcript, for the run-your-code check only (the parent
+// session owns the security and review lines). Every decision is logged as metadata (see logEvent in _lib.mjs).
 import fs from "node:fs";
-import { ext, isMain, isOff, isScratch, pluginRoot, readStdinJson, toPosix } from "./_lib.mjs";
+import { emit, errorText, ext, isMain, isOff, isScratch, logEvent, pluginRoot, readStdinJson, toPosix } from "./_lib.mjs";
 
 const EDIT_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 const RUN_TOOLS = new Set(["Bash", "PowerShell"]);
@@ -73,6 +80,53 @@ const RUNS_CODE = [
   // A path-qualified or quoted interpreter, only as the command word (`git add src/python docs` runs nothing).
   /^\s*(?:\w+=\S*\s+)*(?:timeout\s+\S+\s+)?(?:"[^"]*[\\/]|'[^']*[\\/]|[^\s=]*[\\/])(?:python3?|py|node|deno|bun|ruby|php|perl|Rscript)(?:\.exe)?["']?\s+(?!--version\b|-V\b|-v\b|-h\b|--help\b|-m\s+(?:pip|venv|ensurepip)\b)\S/i,
 ];
+// An interpreter one-liner that only prints a literal, or does nothing, runs none of the project's code
+// (`python -c "print('ok')"`, `node -e "console.log(1)"`). Read in plain steps, never one nested pattern, so a long
+// run of spaces in the argument stays cheap. Same rule as _trivial_run in bossku/gate.py.
+const ONE_LINER = /^\s*(?:\S*[\\/])?(?:python3?|py|node|deno|bun|ruby|php|perl)(?:\.exe)?["']?\s+-(?:c|e|r)\s+(["'])([^]*)\1\s*$/i;
+function trivialRun(seg) {
+  const line = ONE_LINER.exec(seg);
+  if (!line) return false;
+  const body = line[2].trim().replace(/;$/, "").trim();
+  if (body === "" || /^(?:pass|true|1)$/.test(body)) return true;
+  const call = /^(?:print|console\.log|puts|echo)(?![\w.])([^]*)$/.exec(body);
+  if (!call) return false;
+  let arg = call[1].trim();
+  if (arg.startsWith("(") && arg.endsWith(")")) arg = arg.slice(1, -1).trim();
+  return arg === "" || /^"[^"]*"$/.test(arg) || /^'[^']*'$/.test(arg) || /^[\d\s+*/.-]+$/.test(arg);
+}
+// A test run that collected nothing proves nothing. The phrase must come from a test runner's command (a linter may
+// quote it), and the same output must not show tests that did run: a monorepo prints "No tests found" for one
+// package beside "41 passed" for another. Same rules as EMPTY_RUN, RAN_SOME and TEST_RUNNER in bossku/gate.py.
+const EMPTY_RUN_RE =
+  /\bRan 0 tests\b|\bcollected 0 items\b|\bno tests ran\b|\bNo tests found\b|\bNo test files found\b|\bNo tests executed\b|^\s*0 passing\b|^[ℹ#]\s*tests 0\s*$/im;
+const RAN_SOME_RE =
+  /\bRan [1-9]\d* tests?\b|\b[1-9]\d* (?:passed|passing|failed|failing)\b|\bcollected [1-9]\d* items?\b|^[ℹ#]\s*(?:pass|fail) [1-9]/im;
+const TEST_RUNNER =
+  /\b(?:pytest|unittest|vitest|jest|mocha|ava|phpunit|pest|rspec|artisan\s+test|composer\s+test)\b|\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:test|e2e)\b|\bnode\s+--test\b|\bplaywright\s+test\b|\bdeno\s+test\b/i;
+// Commands that show the change a self-review reads: the review packet, `gh pr diff`, and a `git diff`, `git show` or
+// `git stash show -p` that prints content. The git command is read word by word: global options (`-C <dir>`, `-c
+// <k=v>`, `-P`), a quoted path with a space and `git.exe` are all the same command. A flag that prints no content
+// (--stat, --name-only, --check) does not count unless a patch flag is there too, and output sent to a file shows nothing.
+const PACKET_LOOK = /\bbossku(?:\.(?:exe|cmd|bat|com|ps1))?["']?\s+review-packet\b|-m\s+bossku\s+review-packet\b|\bgh\s+pr\s+diff\b/i;
+const GIT_VALUE_OPTS = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"]);
+const SUMMARY_ONLY = /^(?:--(?:stat|shortstat|numstat|name-only|name-status|check|quiet|summary|dirstat|raw)(?:=.*)?|-q)$/;
+const PATCH_FLAG = /^(?:-p|-u|--patch|-U\d*|--unified(?:=\d+)?)$/;
+function gitShowsDiff(seg) {
+  const words = (seg.match(/(?:[^\s"']|"[^"]*"|'[^']*')+/g) || []).map((w) => w.replace(/["']/g, ""));
+  let i = words.findIndex((w) => /(?:^|[\\/])git(?:\.exe)?$/i.test(w));
+  // only as the command word: after NAME=value assignments and plain wrappers, nothing else
+  if (i < 0 || !words.slice(0, i).every((w) => /^\w+=/.test(w) || /^(?:sudo|command|env|time|nohup|&)$/.test(w))) return false;
+  i++;
+  while (i < words.length && words[i].startsWith("-")) i += GIT_VALUE_OPTS.has(words[i]) ? 2 : 1;
+  let rest = words.slice(i + 1);
+  const stash = words[i] === "stash" && rest[0] === "show";
+  if (stash) rest = rest.slice(1);
+  else if (words[i] !== "diff" && words[i] !== "show") return false;
+  if (rest.some((w) => /^1?>>?(?!&)/.test(w))) return false;
+  const patch = rest.some((w) => PATCH_FLAG.test(w));
+  return stash ? patch : patch || !rest.some((w) => SUMMARY_ONLY.test(w));
+}
 // A segment that starts with one of these only reads (same list as bossku/gate.py READS_ONLY).
 const READS_ONLY = /^\s*(?:(?:sudo|command)\s+)?(?:\S*[\\/])?(?:(?:git\s+grep|grep|egrep|rg|cat|echo|printf|head|tail|less|more|type|findstr|ls|dir|wc|stat|which|where|gc|gci|sls|write-output|write-host|get-content|get-childitem|select-string)(?:\.exe)?(?![\w.-])|sed\s+-n\b)/i;
 // An error result that says the command never ran (denied by the auto-mode classifier, a permission rule, a hook or the
@@ -201,7 +255,13 @@ function segments(command, powershell = false) {
 }
 
 function isVerification(command, powershell = false) {
-  return segments(command, powershell).some((seg) => !READS_ONLY.test(seg) && (VERIFY_PATTERNS.some((re) => re.test(seg)) || RUNS_CODE.some((re) => re.test(seg))));
+  return segments(command, powershell).some(
+    (seg) => !READS_ONLY.test(seg) && !trivialRun(seg) && (VERIFY_PATTERNS.some((re) => re.test(seg)) || RUNS_CODE.some((re) => re.test(seg))),
+  );
+}
+
+function showsDiff(command, powershell = false) {
+  return segments(command, powershell).some((seg) => !READS_ONLY.test(seg) && (PACKET_LOOK.test(seg) || gitShowsDiff(seg)));
 }
 
 // User-role lines the app writes that no person typed (same list as bossku/gate.py).
@@ -211,8 +271,17 @@ const OWN_BLOCK = "BosskuAI stop gate: ";
 
 function resultText(b) {
   const c = b.content;
-  const t = typeof c === "string" ? c : Array.isArray(c) ? c.map((x) => (x && typeof x.text === "string" ? x.text : "")).join("\n") : "";
-  return t.slice(0, 500);
+  return typeof c === "string" ? c : Array.isArray(c) ? c.map((x) => (x && typeof x.text === "string" ? x.text : "")).join("\n") : "";
+}
+
+// What a tool result says about its command: "failed" (an error), "skipped" (an error that says it never ran),
+// "empty" (it came back fine, the end of the output says no test was collected and shows none that ran) or "ok".
+// "empty" only counts for a test runner's command (see analyze).
+function resultState(b) {
+  const text = resultText(b);
+  if (b.is_error === true) return NOT_RUN_RE.test(text.slice(0, 500)) ? "skipped" : "failed";
+  const tail = text.slice(-4000);
+  return EMPTY_RUN_RE.test(tail) && !RAN_SOME_RE.test(tail) ? "empty" : "ok";
 }
 
 function textOf(entry) {
@@ -235,7 +304,8 @@ function humanPrompt(entry) {
 
 // Read only the end of the transcript: grow the window until it holds a human prompt (the gate ignores
 // everything before the last one), or fall back to the whole file. `chunk` is a parameter so tests can force growth.
-export function tailLines(file, chunk = 256 * 1024) {
+// `wholeTurn` looks past the gate's own push-back to the prompt a person typed (see analyze).
+export function tailLines(file, chunk = 256 * 1024, wholeTurn = false) {
   const fd = fs.openSync(file, "r");
   try {
     const size = fs.fstatSync(fd).size;
@@ -246,25 +316,42 @@ export function tailLines(file, chunk = 256 * 1024) {
       let lines = buf.toString("utf8").split("\n");
       if (len < size) lines = lines.slice(1); // the first line may be cut in half
       lines = lines.filter(Boolean);
-      if (len >= size || lines.some(isPromptLine)) return lines;
+      if (len >= size || lines.some((line) => isPromptLine(line, wholeTurn))) return lines;
     }
   } finally {
     fs.closeSync(fd);
   }
 }
 
-function isPromptLine(line) {
+// True for a transcript line in which this gate's push-back was handed to the agent: a user line whose own text
+// (not a tool result, which may just show this file) holds the push-back's opening words.
+function askedHere(line) {
+  if (!line.includes(OWN_BLOCK) || !line.includes('"type":"user"')) return false;
+  try {
+    const entry = JSON.parse(line);
+    return entry.type === "user" && textOf(entry).includes(OWN_BLOCK);
+  } catch {
+    return false;
+  }
+}
+
+// The gate's own push-back is written as a meta line and counts as a prompt (humanPrompt), so the window restarts
+// there. With `wholeTurn` only a prompt a person typed counts.
+const startsTurn = (entry, wholeTurn) => humanPrompt(entry) && !(wholeTurn && entry.isMeta);
+
+function isPromptLine(line, wholeTurn = false) {
   if (!line.includes('"type":"user"')) return false; // cheap pre-filter; a miss only grows the window, never changes the verdict
   try {
-    return humanPrompt(JSON.parse(line));
+    return startsTurn(JSON.parse(line), wholeTurn);
   } catch {
     return false;
   }
 }
 
 // `cwd` is the session's working directory: edits under ~/.claude or the OS temp folder are not source edits
-// (see isScratch) unless the session itself works inside that folder.
-export function analyze(lines, cwd) {
+// (see isScratch) unless the session itself works inside that folder. `wholeTurn` reads from the prompt a person
+// typed, through the gate's own push-back: the stop that follows a push-back uses it to see what is still open.
+export function analyze(lines, cwd, wholeTurn = false) {
   const entries = [];
   for (const line of lines) {
     try {
@@ -274,20 +361,21 @@ export function analyze(lines, cwd) {
     }
   }
   let start = 0;
-  for (let i = 0; i < entries.length; i++) if (humanPrompt(entries[i])) start = i;
+  for (let i = 0; i < entries.length; i++) if (startsTurn(entries[i], wholeTurn)) start = i;
   const edits = [];
   const secEdits = [];
   const scratch = new Map(); // isScratch resolves real paths; a turn edits the same few files again and again
   const isScratchOnce = (f) => (scratch.has(f) ? scratch.get(f) : scratch.set(f, isScratch(f, cwd)).get(f));
-  const failed = new Map(); // tool_use id -> "failed" (an error), "skipped" (an error that says it never ran) or "ok"
+  const results = new Map(); // tool_use id -> "failed", "skipped", "empty" or "ok" (see resultState)
   let checks = []; // {id, command} of the verification commands after the last edit
+  let looks = []; // tool_use ids of the commands after the last edit that show the diff
   for (let i = start; i < entries.length; i++) {
     const e = entries[i];
     const c = e.message && e.message.content;
     if (!Array.isArray(c)) continue;
     if (e.type === "user") {
       for (const b of c) {
-        if (b && b.type === "tool_result" && b.tool_use_id) failed.set(String(b.tool_use_id), b.is_error !== true ? "ok" : NOT_RUN_RE.test(resultText(b)) ? "skipped" : "failed");
+        if (b && b.type === "tool_result" && b.tool_use_id) results.set(String(b.tool_use_id), resultState(b));
       }
       continue;
     }
@@ -301,23 +389,32 @@ export function analyze(lines, cwd) {
         if (CODE_EXT.has(ext(f))) {
           edits.push(f);
           checks = [];
+          looks = [];
         }
         if (isSecurityRelevant(f)) secEdits.push(f);
-      } else if (RUN_TOOLS.has(b.name) && isVerification(inp.command, b.name === "PowerShell")) {
-        checks.push({ id: String(b.id || ""), command: inp.command });
+      } else if (RUN_TOOLS.has(b.name)) {
+        const powershell = b.name === "PowerShell";
+        if (isVerification(inp.command, powershell)) checks.push({ id: String(b.id || ""), command: inp.command });
+        if (showsDiff(inp.command, powershell)) looks.push(String(b.id || ""));
       }
     }
   }
   const ui = edits.filter((f) => UI_EXT.has(ext(f)));
   // A check with no result in the transcript counts as passed, so an unknown shape can never trap a session.
   // A denied or aborted check did not run: the last one that did decides.
-  const ran = checks.filter((k) => failed.get(k.id) !== "skipped");
+  const ran = checks.filter((k) => results.get(k.id) !== "skipped");
   const lastVerify = ran.length ? ran[ran.length - 1] : null;
-  const checkFailed = edits.length > 0 && lastVerify !== null && failed.get(lastVerify.id) === "failed";
-  const unverifiedAfterEdit = edits.length > 0 && (lastVerify === null || checkFailed);
+  const lastState = edits.length > 0 && lastVerify !== null ? results.get(lastVerify.id) : undefined;
+  const checkFailed = lastState === "failed";
+  const checkEmpty = lastState === "empty" && TEST_RUNNER.test(String(lastVerify.command));
+  const unverifiedAfterEdit = edits.length > 0 && (lastVerify === null || checkFailed || checkEmpty);
   // Capped before masking so a huge command stays cheap; only the first 200 characters are ever shown.
-  const failedCommand = checkFailed ? maskSecrets(String(lastVerify.command).replace(/\s+/g, " ").trim().slice(0, 2000)).slice(0, 200) : "";
-  return { edits, ui, unverifiedAfterEdit, failedCommand, secEdits };
+  const shown = (k) => maskSecrets(String(k.command).replace(/\s+/g, " ").trim().slice(0, 2000)).slice(0, 200);
+  const failedCommand = checkFailed ? shown(lastVerify) : "";
+  const emptyCommand = checkEmpty ? shown(lastVerify) : "";
+  // The diff was shown after the last edit by a command that ran and did not fail (no result yet counts, as for checks).
+  const lookedAfterEdit = edits.length === 0 || looks.some((id) => !["skipped", "failed"].includes(results.get(id)));
+  return { edits, ui, unverifiedAfterEdit, failedCommand, emptyCommand, secEdits, lookedAfterEdit };
 }
 
 function shortList(files) {
@@ -326,18 +423,38 @@ function shortList(files) {
 }
 
 if (isMain(import.meta.url)) {
+  let input = {};
   try {
     if (isOff("BOSSKU_STOP_GATE")) process.exit(0);
-    const input = readStdinJson();
-    if (input.stop_hook_active) process.exit(0);
-    const path = input.transcript_path;
+    input = readStdinJson();
+    // The stop that follows a push-back never blocks again. It is read only to log what the push-back left open.
+    const again = Boolean(input.stop_hook_active);
+    if (again && (isOff("BOSSKU_EVENTS") || !(input.session_id || input.conversation_id))) process.exit(0);
+    const subagent = input.hook_event_name === "SubagentStop";
+    const path = subagent ? input.agent_transcript_path : input.transcript_path;
     if (!path || !fs.existsSync(path)) process.exit(0);
     const last = String(input.last_assistant_message || "");
-    const { edits, ui, unverifiedAfterEdit, failedCommand, secEdits } = analyze(tailLines(path), input.cwd);
+    const lines = tailLines(path, undefined, again);
+    // A subagent is asked once per run, whatever the host sets in stop_hook_active: its transcript holds the ask.
+    if (subagent && !again && lines.some(askedHere)) process.exit(0);
+    const { edits, ui, unverifiedAfterEdit, failedCommand, emptyCommand, secEdits, lookedAfterEdit } = analyze(lines, input.cwd, again);
     const verify = unverifiedAfterEdit && !UNVERIFIED_RE.test(last);
-    const security = secEdits.length > 0 && !VERDICT_RE.test(last) && !isOff("BOSSKU_SECURITY_GATE");
-    const review = edits.length > 0 && !REVIEW_RE.test(last) && !isOff("BOSSKU_REVIEW_GATE");
-    if (!verify && !security && !review) process.exit(0);
+    // The parent session owns the security and review lines: a subagent's reply is a report to it, not to the user.
+    const security = !subagent && secEdits.length > 0 && !VERDICT_RE.test(last) && !isOff("BOSSKU_SECURITY_GATE");
+    const noLine = !REVIEW_RE.test(last);
+    const noLook = !lookedAfterEdit && !isOff("BOSSKU_REVIEW_LOOK");
+    const review = !subagent && edits.length > 0 && (noLine || noLook) && !isOff("BOSSKU_REVIEW_GATE");
+    const kinds = [verify && "verify", security && "security", review && "review"].filter(Boolean);
+    const tag = subagent ? { subagent: true } : {};
+    const atStake = edits.length > 0 || secEdits.length > 0;
+    if (again) {
+      if (atStake) logEvent(input, "stop-gate", "after-block", { still: kinds, ...tag });
+      process.exit(0);
+    }
+    if (!kinds.length) {
+      if (atStake) logEvent(input, "stop-gate", "pass", { via: unverifiedAfterEdit ? "statement" : "check", ...tag });
+      process.exit(0);
+    }
     const parts = [];
     if (verify) {
       const [n, shown] = shortList(edits);
@@ -345,7 +462,9 @@ if (isMain(import.meta.url)) {
         `BosskuAI stop gate: ${n} source file(s) changed this turn (${shown}) but ` +
         (failedCommand
           ? `the last check failed: \`${failedCommand}\` errored after the last edit. Read its error and fix the cause. `
-          : "no verification command ran after the last edit. ") +
+          : emptyCommand
+            ? `the last check ran no tests: \`${emptyCommand}\` collected nothing after the last edit, so it proves nothing. Run a check that exercises the change. `
+            : "no verification command ran after the last edit. ") +
         "Run the pass signal now (focused test, lint, typecheck, build, or a curl/smoke check), read its real output, and only then finish. " +
         "If nothing can be run, say exactly what is not verified and why.";
       if (ui.length) {
@@ -370,15 +489,24 @@ if (isMain(import.meta.url)) {
       // Same OWN_BLOCK start, so a review-only block also restarts the window.
       const [n, shown] = shortList(edits);
       parts.push(
-        `${OWN_BLOCK}review gate: ${n} source file(s) changed this turn (${shown}) and the reply has no review line. ` +
+        `${OWN_BLOCK}review gate: ${n} source file(s) changed this turn (${shown}) and ` +
+          (noLine ? "the reply has no review line. " : "the diff was not shown after the last edit, so the review cannot have read the final change. ") +
+          (noLook ? "Show the change first: run `bossku review-packet` (or `git diff`) after your last edit and review what it prints. " : "") +
           "Review your own diff with bosskuai-rigorous-code-review (correctness, risk, missing tests, does it meet the goal), " +
           "fix what you find and run the check again, then end the reply with `Review: CLEAN | FIXED <n> | OPEN <n>`. " +
           "Save a lesson worth reusing with `bossku remember --kind learning`.",
       );
     }
+    logEvent(input, "stop-gate", "block", { kinds, ...(failedCommand ? { failed: true } : {}), ...(emptyCommand ? { empty: true } : {}), ...tag });
+    if (subagent) {
+      // The documented way to keep a subagent working: the reason becomes its next instruction.
+      emit({ decision: "block", reason: parts.join("\n") });
+      process.exit(0);
+    }
     process.stderr.write(parts.join("\n") + "\n");
     process.exit(2);
-  } catch {
+  } catch (e) {
+    logEvent(input, "stop-gate", "error", { message: errorText(e) });
     process.exit(0);
   }
 }

@@ -11,6 +11,7 @@ from bossku.hooks import (
     _commands, _owned, codex_hint_commands, extra_copies, harness_status, hooks_status, plugin_double_load,
     stored_copies,
 )
+from bossku.events import recent_errors
 from bossku.index import skill_index_signature
 from bossku.init_project import PROJECT_BLOCK, upsert_managed_block
 from bossku.install import AGENT_FILES, AGENT_SIGNATURE, claude_agents_dir
@@ -32,7 +33,8 @@ CLAUDE_HOOK_PIECES = (
     ("learn-gate", LEARN_EVENT, LEARN_MARKER),
 )
 GATE_SWITCHES = ("BOSSKU_VERIFY_GATE", "BOSSKU_STOP_GATE", "BOSSKU_GUARD", "BOSSKU_GUARD_ASK", "BOSSKU_POST_EDIT",
-                 "BOSSKU_SLOP_LINT", "BOSSKU_AUTO_LEARN", "BOSSKU_REVIEW_GATE")
+                 "BOSSKU_SLOP_LINT", "BOSSKU_AUTO_LEARN", "BOSSKU_REVIEW_GATE", "BOSSKU_REVIEW_LOOK",
+                 "BOSSKU_SECURITY_GATE", "BOSSKU_EVENTS")
 
 
 def _missing_program(command: str) -> str | None:
@@ -281,7 +283,9 @@ def gather_doctor_issues(
                 "per session. Run `bossku install --no-claude` (the plugin serves Claude Code) or disable the plugin "
                 f"(`/plugin disable {plugin['plugin']}`) and keep the local install"
             )
-        if plugin["plugin_has_hooks"] and harness_status(h)["hooks"]:
+        # Any wired gate fires twice beside the plugin's own, so one is enough to say so: an install from before a
+        # newer event was added has some of the gates, not all.
+        if plugin["plugin_has_hooks"] and harness_status(h)["events"]:
             issues.append(
                 "the BosskuAI plugin ships hooks AND the harness gates are in ~/.claude/settings.json: the gates fire "
                 f"twice. Disable the plugin (`/plugin disable {plugin['plugin']}`); the local install keeps working without it"
@@ -383,6 +387,9 @@ def format_doctor_success(
         lines.append(f"  plugin: {plugin['plugin']} enabled (cached version {plugin['version'] or 'unknown'})")
     switches = [f"{name}={os.environ[name]}" for name in GATE_SWITCHES if name in os.environ]
     lines.append(f"  gate switches set in this shell: {', '.join(switches) if switches else 'none'}")
+    # Every hook fails open, so a crash is silent in the session. The event log is where it shows.
+    crashed = recent_errors(h)
+    lines.append(f"  hook errors in the last 7 days: {crashed}" + ("; `bossku stats` lists them" if crashed else ""))
     status = hooks_status(h)
     installed = [tool for tool, on in status.items() if on]
     if installed:

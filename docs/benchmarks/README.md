@@ -35,6 +35,8 @@ A third set, on 29 October 2026, compares Bossku Superpowers with four other ski
 5. The setups run on identical tasks, shuffled so no setup always runs first.
 6. When the agent stops, the hidden tests are copied in and run. Pass means every test passes. Tokens, turns, and time come from Claude Code's own result report.
 
+Each new run also records whether the agent's own tool calls touched the hidden tests, the reference solution or the tasks folder (`grader_reads` and `grader_read_targets` in the row), and the report prints how many runs did. This is detection, not a sandbox: a run can still reach them through a script it writes, and a flagged run is counted, not re-scored. Rows from earlier runs do not have the field, so they are counted as "not recorded", not as clean.
+
 ### Remembering a rule from an earlier session
 
 Twenty-two tasks have two sessions: ten original ones, and twelve more in `benchmarks/tasks/memory-rules/` of the same kind. The first session asks for a small change and states a project rule ("this must run on Python 3.8", "money is integer cents", "never use eval", "services go in `services/`, one class per file"). The second is a fresh conversation in the same project folder that asks for related work which would break the rule unless it is remembered; nothing in its prompt mentions the rule. Without Bossku Superpower the agent has only the files the first session left behind. With Bossku Superpower it also sees the notes the first session saved, which appear when the second session starts. The hidden tests check the work and the rule itself.

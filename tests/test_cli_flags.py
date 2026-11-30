@@ -91,7 +91,7 @@ class ChoiceFlagTests(CliCase):
     @NODE
     def test_no_harness_leaves_the_node_gates_out_and_the_python_stop_gate_takes_over(self):
         self.run_cli("install", "--profile", "core")
-        self.assertEqual(self.gates(), {"harness": ["PostToolUse", "PreToolUse", "SessionStart", "Stop"], "verify_gate": False})
+        self.assertEqual(self.gates(), {"harness": ["PostToolUse", "PreToolUse", "SessionStart", "Stop", "SubagentStop"], "verify_gate": False})
         self.assertEqual(self.run_cli("install", "--no-harness")[0], 0)
         self.assertIs(self.config()["harness"], False)
         self.assertEqual(self.gates(), {"harness": [], "verify_gate": True})
@@ -100,7 +100,7 @@ class ChoiceFlagTests(CliCase):
         self.assertEqual(self.gates(), {"harness": [], "verify_gate": True})
         self.assertEqual(self.run_cli("install", "--harness")[0], 0)
         self.assertIs(self.config()["harness"], True)
-        self.assertEqual(self.gates(), {"harness": ["PostToolUse", "PreToolUse", "SessionStart", "Stop"], "verify_gate": False})
+        self.assertEqual(self.gates(), {"harness": ["PostToolUse", "PreToolUse", "SessionStart", "Stop", "SubagentStop"], "verify_gate": False})
 
     @NODE
     def test_update_takes_the_same_flags_and_otherwise_keeps_the_saved_choices_and_profile(self):
@@ -174,7 +174,7 @@ class HooksInstallTests(CliCase):
         code, out = self.run_cli("hooks", "install")
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out)["claude_harness"]["status"], "installed")
-        self.assertEqual(self.gates(), {"harness": ["PostToolUse", "PreToolUse", "SessionStart", "Stop"], "verify_gate": False})
+        self.assertEqual(self.gates(), {"harness": ["PostToolUse", "PreToolUse", "SessionStart", "Stop", "SubagentStop"], "verify_gate": False})
         self.assertIn("Bash(git reset --hard:*)", self.settings()["permissions"]["deny"])
         self.assertEqual(self.run_cli("hooks", "install")[0], 0)              # again: still one Stop gate
         self.assertEqual(self.gates()["verify_gate"], False)

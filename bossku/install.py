@@ -457,9 +457,11 @@ def uninstall_user(*, root: Path | None = None, home: Path | None = None, purge:
     cleaned = remove_instruction_blocks(h) if purge else []
     if purge and cfg_path.is_file():
         cfg_path.unlink()
-    cache = user_config_dir(h) / "routing-cache.json"
-    if purge and cache.is_file():
-        cache.unlink()
+    # The hooks' event log and its one older file go with the config: a purge leaves nothing the hooks wrote.
+    for name in ("routing-cache.json", "events.jsonl", "events.jsonl.1"):
+        leftover = user_config_dir(h) / name
+        if purge and leftover.is_file():
+            leftover.unlink()
     return {"removed_skills": removed, "removed_agents": removed_agents, "removed_host_agents": removed_host_agents,
             "purged_config": purge,
             "hooks_removed": hooks_removed, "cleaned_instructions": cleaned}

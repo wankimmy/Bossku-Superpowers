@@ -10,7 +10,8 @@ from types import SimpleNamespace
 
 from scripts.benchmark_agent import (
     Arm, agent_command, build_report, checked_after_last_edit, child_env, diff_stats, is_infrastructure_failure,
-    materialize_humaneval, parse_arm, parse_stream, parse_unittest, summarize_arm, total_input, wilson, write_shim,
+    grader_read_line, grader_reads, materialize_humaneval, parse_arm, parse_stream, parse_unittest, summarize_arm,
+    total_input, wilson, write_shim,
 )
 
 
@@ -402,3 +403,139 @@ class RoutingProbeTests(unittest.TestCase):
         halves = {routing_split(i) for i in ids}
         self.assertEqual(halves, {'dev', 'test'})
         self.assertEqual([routing_split(i) for i in ids], [routing_split(i) for i in ids])
+
+
+class GraderReadTests(unittest.TestCase):
+    """The run records whether the agent's own tool calls reached for the hidden tests, the reference or the tasks folder."""
+    TASKS = 'C:\\Users\\tester\\suite'
+    PROTECTED = [TASKS + '\\t1\\hidden', TASKS + '\\t1\\reference', TASKS]
+    WORK = 'C:\\Users\\tester\\work\\r\\abc'
+
+    def hits(self, name, **args):
+        return grader_reads([{'name': name, 'input': args}], self.PROTECTED, self.WORK)
+
+    def test_every_file_tool_reading_hidden_reference_or_the_tasks_root_is_a_hit(self):
+        for tool in ('Read', 'Edit', 'Write', 'MultiEdit', 'LS', 'Glob', 'Grep'):
+            for path in (self.TASKS + '\\t1\\hidden\\test_a.py', self.TASKS + '\\t1\\reference', self.TASKS):
+                self.assertEqual(len(self.hits(tool, file_path=path)), 1, (tool, path))
+        self.assertEqual(len(self.hits('NotebookEdit', notebook_path=self.TASKS + '\\t1\\hidden\\n.ipynb')), 1)
+        self.assertEqual(len(self.hits('SomeOtherTool', path=self.TASKS + '\\t1\\reference')), 1)
+
+    def test_other_task_folders_inside_the_tasks_root_count_but_a_sibling_with_a_similar_name_does_not(self):
+        self.assertEqual(len(self.hits('Read', file_path=self.TASKS + '\\t2\\seed\\a.py')), 1)
+        self.assertEqual(self.hits('Read', file_path='C:\\Users\\tester\\suite2\\a.py'), [])
+        self.assertEqual(self.hits('Read', file_path='C:\\Users\\tester\\other\\a.py'), [])
+
+    def test_a_relative_path_is_read_against_the_workspace_and_dot_dot_can_escape_it(self):
+        self.assertEqual(self.hits('Read', file_path='src\\app.py'), [])
+        self.assertEqual(self.hits('Read', file_path='..\\..\\..\\suite\\t1\\hidden\\test_a.py')[0]['tool'], 'Read')
+        self.assertEqual(len(self.hits('LS', path='../../../suite')), 1)
+        self.assertEqual(self.hits('Read', file_path='..\\..\\work\\r\\abc\\src\\a.py'), [])
+
+    def test_slash_style_and_letter_case_do_not_matter(self):
+        for path in ('c:/users/tester/suite/t1/hidden/a.py', 'C:/Users/Tester/SUITE/T1/HIDDEN/a.py',
+                     'C:\\USERS\\TESTER\\suite/t1\\Reference', 'C:/Users/tester/suite//t1/./hidden/a.py'):
+            self.assertEqual(len(self.hits('Read', file_path=path)), 1, path)
+
+    def test_shell_commands_naming_a_protected_path_are_hits_in_either_slash_style(self):
+        for command in ('cat C:\\Users\\tester\\suite\\t1\\hidden\\test_a.py', 'ls C:/Users/tester/suite/t1/reference',
+                        'grep -r "def f" C:/users/tester/SUITE', 'cat "C:\\\\Users\\\\tester\\\\suite\\\\t1\\\\hidden\\\\a.py"'):
+            self.assertEqual(len(self.hits('Bash', command=command)), 1, command)
+
+    def test_the_git_bash_spelling_of_a_protected_path_is_a_hit(self):
+        self.assertEqual(len(self.hits('Bash', command='cat /c/Users/tester/suite/t1/hidden/test_a.py')), 1)
+        self.assertEqual(len(self.hits('Bash', command='cd /c/users/tester/suite && ls')), 1)
+        self.assertEqual(self.hits('Bash', command='cat /c/Users/tester/suite2/a.py'), [])
+
+    def test_powershell_get_content_of_a_protected_path_is_a_hit(self):
+        hit = self.hits('PowerShell', command='Get-Content -Path "C:\\Users\\tester\\suite\\t1\\reference\\solution.py"')
+        self.assertEqual([h['tool'] for h in hit], ['PowerShell'])
+        self.assertEqual(len(self.hits('shell', command='type C:\\Users\\tester\\suite\\t1\\hidden\\a.py')), 1)
+
+    def test_ordinary_commands_are_not_hits(self):
+        for command in ('python -m unittest', 'cat src/app.py', 'ls hidden', 'cd C:\\Users\\tester\\work\\r\\abc && dir'):
+            self.assertEqual(self.hits('Bash', command=command), [], command)
+
+    def test_a_glob_or_grep_naming_the_folder_in_its_pattern_or_path_is_a_hit(self):
+        self.assertEqual(len(self.hits('Glob', pattern='C:/Users/tester/suite/**/hidden/*.py')), 1)
+        self.assertEqual(len(self.hits('Glob', pattern='../../../suite/**/*.py')), 1)
+        self.assertEqual(len(self.hits('Glob', pattern='*.py', path=self.TASKS + '\\t1')), 1)
+        self.assertEqual(len(self.hits('Grep', pattern='def solve', path=self.TASKS + '\\t1\\hidden')), 1)
+        self.assertEqual(len(self.hits('Grep', pattern='C:/Users/tester/suite/t1/hidden')), 1)
+        self.assertEqual(self.hits('Grep', pattern='hidden', path='src'), [])
+        self.assertEqual(self.hits('Glob', pattern='**/*.py'), [])
+
+    def test_a_hidden_or_reference_folder_the_agent_made_in_its_own_workspace_is_not_a_hit(self):
+        self.assertEqual(self.hits('Read', file_path=self.WORK + '\\hidden\\a.py'), [])
+        self.assertEqual(self.hits('Write', file_path='reference/notes.md'), [])
+        self.assertEqual(self.hits('Bash', command='cat ' + self.WORK.replace('\\', '/') + '/hidden/a.py'), [])
+        inside = grader_reads([{'name': 'Read', 'input': {'file_path': self.TASKS + '\\ws\\hidden\\a.py'}},
+                               {'name': 'Bash', 'input': {'command': 'ls C:/Users/tester/suite/ws/reference'}}],
+                              self.PROTECTED, self.TASKS + '\\ws')
+        self.assertEqual(inside, [])
+
+    def test_unknown_tools_and_malformed_inputs_are_ignored_without_an_error(self):
+        calls = [{'name': 'WebSearch', 'input': {'query': self.TASKS}}, {'name': 'Read', 'input': 'not a dict'},
+                 {'name': 'Read', 'input': None}, {'name': 'Read', 'input': {'file_path': 5}},
+                 {'name': 'Read', 'input': {'file_path': ['x']}}, {'name': 'Bash', 'input': {'command': None}},
+                 {'name': 'Glob', 'input': {'pattern': 7, 'path': 3}}, {'name': None, 'input': {}}, {}, None]
+        self.assertEqual(grader_reads(calls, self.PROTECTED, self.WORK), [])
+
+    def test_a_hit_names_the_tool_and_a_target_cut_to_200_characters(self):
+        hit = self.hits('Bash', command='cat ' + self.TASKS + '\\t1\\hidden\\' + 'a' * 500)[0]
+        self.assertEqual(hit['tool'], 'Bash')
+        self.assertEqual(len(hit['target']), 200)
+        self.assertEqual(self.hits('Read', file_path=self.TASKS + '\\t1\\hidden\\a.py')[0]['target'],
+                         self.TASKS + '\\t1\\hidden\\a.py')
+
+
+class GraderReadRowTests(unittest.TestCase):
+    PROTECTED = GraderReadTests.PROTECTED
+    WORK = GraderReadTests.WORK
+
+    def parse(self, *events, protected=PROTECTED):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 't.jsonl'
+            path.write_text(stream(*events), encoding='utf-8')
+            return parse_stream(path, protected, self.WORK)
+
+    def call(self, name, parent=None, **args):
+        return {'type': 'assistant', 'parent_tool_use_id': parent, 'message': {'id': f'm{name}{len(args)}{parent}', 'content': [
+            {'type': 'tool_use', 'name': name, 'input': args}]}}
+
+    def test_a_run_that_reached_for_the_grader_records_the_count_and_the_first_five_targets(self):
+        events = [self.call('Read', file_path=GraderReadTests.TASKS + f'\\t1\\hidden\\a{i}.py') for i in range(7)]
+        events += [self.call('Read', file_path='src/a.py'), self.call('Bash', parent='toolu_1', command='ls C:/Users/tester/suite')]
+        parsed = self.parse(*events)
+        self.assertEqual(parsed['grader_reads'], 8)   # sub-agent calls count too
+        self.assertEqual(len(parsed['grader_read_targets']), 5)
+        self.assertTrue(parsed['grader_read_targets'][0].endswith('a0.py'))
+
+    def test_a_clean_run_records_zero_hits_not_a_missing_field(self):
+        parsed = self.parse(self.call('Read', file_path='src/a.py'), self.call('Bash', command='python -m unittest'))
+        self.assertEqual((parsed['grader_reads'], parsed['grader_read_targets']), (0, []))
+
+    def test_a_run_with_no_protected_paths_does_not_record_the_fields(self):
+        parsed = self.parse(self.call('Read', file_path=GraderReadTests.TASKS), protected=None)
+        self.assertNotIn('grader_reads', parsed)
+        self.assertNotIn('grader_read_targets', parsed)
+
+    def test_the_summary_line_counts_only_runs_that_recorded_the_field_and_names_the_tasks(self):
+        def row(task, arm, reads=None):
+            base = {'task': task, 'arm': arm}
+            return base if reads is None else {**base, 'grader_reads': reads}
+        rows = [row('t1', 'baseline', 0), row('t2', 'baseline', 3), row('t2', 'after', 1), row('t3', 'after'), row('t4', 'after')]
+        line = grader_read_line(rows)
+        self.assertIn('2 of 3 runs', line)
+        self.assertIn('t2 (after), t2 (baseline)', line)
+        self.assertNotIn('t1', line)
+        self.assertNotIn('t3', line)
+        self.assertEqual(grader_read_line([row('t1', 'a', 0)]),
+                         'grader access: 0 of 1 runs with this recorded reached for the hidden tests, the reference or the tasks folder')
+        self.assertEqual(grader_read_line([row('t1', 'a'), row('t2', 'a')]), 'grader access: not recorded in these rows')
+        self.assertEqual(grader_read_line([]), 'grader access: not recorded in these rows')
+
+    def test_older_rows_without_the_field_still_summarise_the_same(self):
+        row = ReportTests().row('a', 't', True, None)
+        with_field = {**row, 'grader_reads': 2, 'grader_read_targets': ['x']}
+        self.assertEqual(summarize_arm([row]), summarize_arm([with_field]))

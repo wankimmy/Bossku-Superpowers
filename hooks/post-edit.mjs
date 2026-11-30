@@ -11,12 +11,15 @@
 //
 // Files under ~/.claude (workflow scripts, memory) and the OS temp folder get neither check.
 //
+// 3. A warning when an edit switches a test off (`it.skip`, `xit(`, `@pytest.mark.skip`, `@unittest.skip(`,
+//    `@Disabled`, `#[ignore]`): a skipped test turns a red run green and proves nothing.
+//
 // Off switches: BOSSKU_POST_EDIT=off (all), BOSSKU_SLOP_LINT=off (lint only).
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { emit, ext, isMain, isOff, isScratch, readStdinJson, toPosix } from "./_lib.mjs";
+import { emit, errorText, ext, isMain, isOff, isScratch, logEvent, readStdinJson, toPosix } from "./_lib.mjs";
 
 const MAX_BYTES = 512 * 1024;
 const UI_EXT = new Set(["html", "htm", "tsx", "jsx", "vue", "svelte", "astro", "mdx", "blade.php"]);
@@ -165,10 +168,32 @@ export function slopLint(file, e) {
   return { hard, soft };
 }
 
+// Markers that switch a test off outright. A skip with a condition (`skipIf`, `skipUnless`, `t.Skip()` under an
+// `if`) is how a suite handles a missing tool, so those are left alone. Same pattern as SKIP_MARKER in bossku/packet.py.
+const SKIP_MARKER =
+  /\b(?:it|test|describe|context)\.(?:skip|todo)\b|\bx(?:it|describe|test)\s*\(|@pytest\.mark\.(?:skip|xfail)\b|@unittest\.skip\s*\(|@unittest\.expectedFailure\b|@(?:Disabled|Ignore)\b|#\[ignore\]/g;
+const TEST_FILE = /(^|\/)(tests?|__tests__|spec)\/|(^|\/)test_[^/]*\.py$|_test\.(py|go)$|\.(test|spec)\.[a-z]+$|Test\.(php|java)$/i;
+
+// The skip markers an Edit or MultiEdit adds to a test file: more of them after than before. A Write carries no
+// "before" text, so it is not judged.
+export function newSkips(file, toolInput) {
+  if (!toolInput || !TEST_FILE.test(toPosix(file))) return [];
+  const pairs = Array.isArray(toolInput.edits) ? toolInput.edits : [toolInput];
+  const added = [];
+  for (const pair of pairs) {
+    if (!pair || typeof pair.new_string !== "string") continue;
+    const before = String(pair.old_string || "").match(SKIP_MARKER) || [];
+    const after = pair.new_string.match(SKIP_MARKER) || [];
+    if (after.length > before.length) added.push(...after);
+  }
+  return [...new Set(added.map((m) => m.trim()))];
+}
+
 if (isMain(import.meta.url)) {
+  let input = {};
   try {
     if (isOff("BOSSKU_POST_EDIT")) process.exit(0);
-    const input = readStdinJson();
+    input = readStdinJson();
     const file = (input.tool_input && (input.tool_input.file_path || input.tool_input.notebook_path)) || "";
     if (!file || !fs.existsSync(file)) process.exit(0);
     if (isScratch(file, input.cwd)) process.exit(0); // ~/.claude (workflow scripts, memory) and the OS temp folder are not source
@@ -179,13 +204,23 @@ if (isMain(import.meta.url)) {
 
     const syntax = syntaxCheck(file, e);
     if (syntax) {
+      logEvent(input, "post-edit", "syntax");
       process.stderr.write(`BosskuAI post-edit: syntax error in ${short}. Fix it before doing anything else.\n${syntax.slice(0, 1200)}\n`);
       process.exit(2);
     }
 
-    if (isOff("BOSSKU_SLOP_LINT")) process.exit(0);
-    const { hard, soft } = slopLint(file, e);
+    const notes = [];
+    const skips = newSkips(file, input.tool_input);
+    if (skips.length) {
+      logEvent(input, "post-edit", "warn", { kind: "skip-marker" });
+      notes.push(
+        `BosskuAI post-edit (${short}): this edit switches a test off (${skips.slice(0, 3).join(", ")}). A skipped test proves nothing: ` +
+          "fix the test or the code, or say in your reply why it is skipped.",
+      );
+    }
+    const { hard, soft } = isOff("BOSSKU_SLOP_LINT") ? { hard: [], soft: [] } : slopLint(file, e);
     if (hard.length) {
+      logEvent(input, "post-edit", "slop");
       process.stderr.write(
         `BosskuAI anti-slop: ${short} contains banned placeholders: ${hard.join("; ")}. ` +
           "Replace with real names, real copy, and real numbers (or an honest range). " +
@@ -195,15 +230,13 @@ if (isMain(import.meta.url)) {
       process.exit(2);
     }
     if (soft.length) {
-      emit({
-        hookSpecificOutput: {
-          hookEventName: "PostToolUse",
-          additionalContext: `BosskuAI anti-slop (${short}): ${soft.join("; ")}. Fix these unless each one is a deliberate, stated choice.`,
-        },
-      });
+      logEvent(input, "post-edit", "warn", { kind: "slop" });
+      notes.push(`BosskuAI anti-slop (${short}): ${soft.join("; ")}. Fix these unless each one is a deliberate, stated choice.`);
     }
+    if (notes.length) emit({ hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: notes.join("\n") } });
     process.exit(0);
-  } catch {
+  } catch (e) {
+    logEvent(input, "post-edit", "error", { message: errorText(e) });
     process.exit(0);
   }
 }
