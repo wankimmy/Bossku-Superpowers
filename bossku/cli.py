@@ -552,6 +552,10 @@ def _hook_lines(hooks: dict, indent: str = "  ") -> list[str]:
         if status == "skipped_not_found":
             text = f"skipped, nothing found at {info.get('path')}"
         note = info.get("message") or info.get("warning") or (info.get("features") or {}).get("warning")
+        copies = info.get("copies_removed")
+        if copies:   # said next to a warning too: the file was rewritten either way
+            folded = f"{copies} duplicate hook cop{'y' if copies == 1 else 'ies'} removed"
+            note = f"{note}; {folded}" if note else folded
         lines.append(f"{indent}{_HOOK_NAMES.get(tool, tool)}: {text}" + (f" ({note})" if note else ""))
     return lines
 

@@ -28,10 +28,17 @@ BRIEF_MARKER = "session-brief"
 BRIEF_EVENT = "SessionStart"
 LEARN_MARKER = "learn-gate"
 LEARN_EVENT = "Stop"
+# Every (event, marker) the Claude Code installer writes: the pairs whose exact repeats an install folds into one.
+CLAUDE_OWNED = (
+    *((event, HOOK_MARKER) for event in CLAUDE_EVENTS),
+    (HINT_EVENT, HINT_MARKER), (GATE_EVENT, GATE_MARKER), (BRIEF_EVENT, BRIEF_MARKER), (LEARN_EVENT, LEARN_MARKER),
+)
 CODEX_EVENTS = ("Stop", "SessionEnd")
 # Kept out of CODEX_EVENTS on purpose: every event in that tuple gets the Stop sync wrapper.
 CODEX_HINT_EVENT = "UserPromptSubmit"
 CODEX_HINT_TIMEOUT = 10
+CURSOR_OWNED = tuple((event, HOOK_MARKER) for event in CURSOR_EVENTS)
+CODEX_OWNED = (*((event, HOOK_MARKER) for event in CODEX_EVENTS), (CODEX_HINT_EVENT, HINT_MARKER))
 
 # The Node harness in hooks/hooks.json, wired into ~/.claude/settings.json: (event, matcher, script, timeout).
 # tests/test_harness_extra.py fails when this drifts from hooks.json.
@@ -64,6 +71,15 @@ def resolve_bossku_argv() -> list[str]:
 
 def resolve_bossku_command() -> str:
     return " ".join(resolve_bossku_argv())
+
+
+def _spawnable_argv() -> list[str]:
+    """The launcher as a program a host can start without a shell. Node refuses to spawn a .cmd or .bat file directly
+    (EINVAL), so a shim is swapped for the Python that runs this installer: it has bossku, or this would not run."""
+    argv = resolve_bossku_argv()
+    if argv[0].lower().endswith((".cmd", ".bat")) and sys.executable:
+        return [sys.executable, "-m", "bossku"]
+    return argv
 
 
 def _backup(path: Path) -> None:
@@ -124,13 +140,18 @@ def _commands(node) -> list[str]:
     return []
 
 
+# The file names `shutil.which("bossku")` can return: pip's launcher, or a hand-written shim where that .exe is blocked
+# (`bossku.CMD`). Same list as SAVES_A_NOTE in bossku/gate.py and the `bossku validate` pattern in hooks/stop-gate.mjs.
+LAUNCHER = r"bossku(?:\.(?:exe|cmd|bat|com|ps1))?"
+
+
 def _owner_pattern(marker: str) -> re.Pattern:
-    """A command bossku wrote for this marker: `bossku <marker>`, `python -m bossku <marker>`, the Codex wrapper
-    script, or the old `... # <marker>` tail. A user's own `my-sync-hook-notes.sh` is none of these."""
+    """A command bossku wrote for this marker: `bossku <marker>` under any launcher name, `python -m bossku <marker>`,
+    the Codex wrapper script, or the old `... # <marker>` tail. A user's own `my-sync-hook-notes.sh` is none of these."""
     m = re.escape(marker)
     lead = r"""(?:^|[\s"'/\\])"""
     return re.compile(
-        rf"""{lead}bossku(?:\.exe)?["']?\s+{m}(?![\w.-])|-m\s+bossku\s+{m}(?![\w.-])"""
+        rf"""{lead}{LAUNCHER}["']?\s+{m}(?![\w.-])|-m\s+bossku\s+{m}(?![\w.-])"""
         rf"""|{lead}codex-{m}\.(?:sh|ps1)\b|#\s*{m}\s*$""", re.IGNORECASE)
 
 
@@ -145,6 +166,37 @@ def _has_marker(entries: list, marker: str) -> bool:
 
 def _strip_marker(entries: list, marker: str) -> list:
     return [entry for entry in entries if not _owned(entry, marker)]
+
+
+def _drop_copies(entries: list, marker: str) -> list:
+    """The entries without the exact repeats of one this marker owns. Versions up to 2.15.1 did not know a `.cmd`
+    launcher as their own and added one more copy on every install. An entry that differs in any way (a timeout, a
+    second command beside ours) is not a copy and stays, so nothing a user wrote is lost."""
+    seen, out = [], []
+    for entry in entries:
+        if _owned(entry, marker):
+            if entry in seen:
+                continue
+            seen.append(entry)
+        out.append(entry)
+    return out
+
+
+def extra_copies(entries, marker: str) -> int:
+    """How many exact repeats of this marker's entries a bucket holds: what the next install folds away."""
+    return len(entries) - len(_drop_copies(entries, marker)) if isinstance(entries, list) else 0
+
+
+def _fold_copies(hooks: dict, owned) -> int:
+    """Fold the exact repeats of our entries into one, in place, for each (event, marker). Returns how many went."""
+    gone = 0
+    for event, marker in owned:
+        bucket = hooks.get(event)
+        if isinstance(bucket, list):
+            unique = _drop_copies(bucket, marker)
+            gone += len(bucket) - len(unique)
+            bucket[:] = unique
+    return gone
 
 
 def _ensure_event(hooks: dict, event: str, entry: dict) -> bool:
@@ -585,6 +637,7 @@ def _install_claude(
     if not isinstance(hooks, dict):
         hooks = {}
         data["hooks"] = hooks
+    folded = _fold_copies(hooks, CLAUDE_OWNED)
     command = _claude_sync_cmd()
     entry = {"hooks": [{"type": "command", "command": command}]}
     for ev in CLAUDE_EVENTS:
@@ -620,12 +673,14 @@ def _install_claude(
     elif stripped:
         harness = {"status": "removed", "path": str(path)}
     events = [*CLAUDE_EVENTS, HINT_EVENT, BRIEF_EVENT]
-    if added or stripped or (wire_harness and harness["status"] == "installed") or (dropped_gate and not wire_harness):
+    if added or folded or stripped or (wire_harness and harness["status"] == "installed") or (dropped_gate and not wire_harness):
         _backup(path)
         _write_json(path, data)
     result = {"status": "installed" if added else "already_installed", "path": str(path), "events": events}
     if added:
         result["added"] = added
+    if folded:
+        result["copies_removed"] = folded
     if dropped_gate and not wire_harness:
         result["removed"] = ["verify-gate"]
     return result, harness
@@ -642,13 +697,18 @@ def install_cursor_hook(home: Path) -> dict:
     if not isinstance(hooks, dict):
         hooks = {}
         data["hooks"] = hooks
+    folded = _fold_copies(hooks, CURSOR_OWNED)
     entry = {"command": _sync_cmd()}
     added = [ev for ev in CURSOR_EVENTS if _ensure_event(hooks, ev, dict(entry))]
-    if not added:
-        return {"status": "already_installed", "path": str(path), "events": list(CURSOR_EVENTS)}
-    _backup(path)
-    _write_json(path, data)
-    return {"status": "installed", "path": str(path), "events": list(CURSOR_EVENTS), "added": added}
+    if added or folded:
+        _backup(path)
+        _write_json(path, data)
+    result = {"status": "installed" if added else "already_installed", "path": str(path), "events": list(CURSOR_EVENTS)}
+    if added:
+        result["added"] = added
+    if folded:
+        result["copies_removed"] = folded
+    return result
 
 
 def install_codex_hook(home: Path) -> dict:
@@ -669,12 +729,17 @@ def install_codex_hook(home: Path) -> dict:
     # An older install may name a Python that has no bossku. Codex asks the user to approve a changed command again.
     owned = _owner_pattern(HOOK_MARKER)
     added += [ev for ev in CODEX_EVENTS if _repoint(hooks[ev], owned, command)]
+    folded = _fold_copies(hooks, CODEX_OWNED)   # after the repoint: an old entry it rewrote can now be an exact copy
     if apply_marked_hook(hooks, CODEX_HINT_EVENT, HINT_MARKER, _codex_hint_cmd(), CODEX_HINT_TIMEOUT):
         added.append("skill-hint")
     feature = enable_codex_hooks_feature(home)
     blocked = feature["status"] if feature.get("warning") else None   # the user's hooks = false, or a config we cannot edit
     events = [*CODEX_EVENTS, CODEX_HINT_EVENT]
 
+    if added or folded:
+        _backup(path)
+        _write_json(path, data)
+    copies = {"copies_removed": folded} if folded else {}
     if not added and not feature.get("changed"):
         return {
             "status": blocked or "already_installed",
@@ -682,10 +747,8 @@ def install_codex_hook(home: Path) -> dict:
             "events": events,
             "wrapper": str(wrapper),
             "features": feature,
+            **copies,
         }
-    if added:
-        _backup(path)
-        _write_json(path, data)
     return {
         "status": blocked or "installed",
         "path": str(path),
@@ -693,6 +756,7 @@ def install_codex_hook(home: Path) -> dict:
         "added": added,
         "wrapper": str(wrapper),
         "features": feature,
+        **copies,
     }
 
 
@@ -751,7 +815,7 @@ def install_opencode_plugin(home: Path) -> dict:
     path = base / "plugins" / "bossku-sync.js"
     was_present = path.is_file()
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(_OPENCODE_PLUGIN_TEMPLATE.format(argv=json.dumps(resolve_bossku_argv())), encoding="utf-8")
+    path.write_text(_OPENCODE_PLUGIN_TEMPLATE.format(argv=json.dumps(_spawnable_argv())), encoding="utf-8")
     return {"status": "already_installed" if was_present else "installed", "path": str(path)}
 
 
@@ -1132,6 +1196,23 @@ def hooks_status(home: Path | None = None) -> dict:
 
     status["opencode"] = (h / ".config" / "opencode" / "plugins" / "bossku-sync.js").is_file()
     return status
+
+
+def stored_copies(home: Path | None = None) -> dict[str, int]:
+    """{tool: exact repeats of our hook entries in its hooks.json} for Cursor and Codex, the ones the next install
+    folds away; a tool with none is left out. Read-only. (`claude_hook_state` in bossku/doctor.py does Claude Code.)"""
+    h = home if home is not None else Path.home()
+    found: dict[str, int] = {}
+    for tool, folder, owned in (("cursor", ".cursor", CURSOR_OWNED), ("codex", ".codex", CODEX_OWNED)):
+        path = h / folder / "hooks.json"
+        try:
+            hooks = _read_json(path).get("hooks") if path.is_file() else None
+        except (OSError, ValueError, AttributeError):
+            continue
+        copies = sum(extra_copies(hooks.get(event), marker) for event, marker in owned) if isinstance(hooks, dict) else 0
+        if copies:
+            found[tool] = copies
+    return found
 
 
 def codex_hint_commands(home: Path | None = None) -> list[str]:

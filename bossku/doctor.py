@@ -8,7 +8,8 @@ from pathlib import Path
 from bossku.hooks import (
     BRIEF_EVENT, BRIEF_MARKER, GATE_EVENT, GATE_MARKER, HARNESS_MARKER, HINT_EVENT, HINT_MARKER, HOOK_MARKER,
     LEARN_EVENT, LEARN_MARKER,
-    _commands, _owned, codex_hint_commands, harness_status, hooks_status, plugin_double_load,
+    _commands, _owned, codex_hint_commands, extra_copies, harness_status, hooks_status, plugin_double_load,
+    stored_copies,
 )
 from bossku.index import skill_index_signature
 from bossku.init_project import PROJECT_BLOCK, upsert_managed_block
@@ -92,6 +93,12 @@ def claude_hook_state(home: Path) -> tuple[list[str], list[str], list[str]]:
         bucket = hooks.get(event) if isinstance(hooks, dict) else None
         entries = [e for e in bucket if _owned(e, marker)] if isinstance(bucket, list) else []
         (present if entries else missing).append(label)
+        extra = extra_copies(bucket, marker)
+        if extra:   # versions up to 2.15.1 added one on every install when `bossku` was a .cmd shim
+            problems.append(
+                f"claude_code {label} hook has {extra} extra cop{'y' if extra == 1 else 'ies'} in "
+                "~/.claude/settings.json; `bossku hooks install` folds them into one"
+            )
         for command in _commands(entries):
             gone = _missing_program(command)
             if gone:
@@ -256,7 +263,10 @@ def gather_doctor_issues(
                 issues.append("lean profile has no skill library; run `bossku update`")
         # A missing piece (say the verify-gate) can be a deliberate choice, so only broken hooks are issues.
         issues.extend(claude_hook_state(h)[2])
-        for command in codex_hint_commands(h):
+        for tool, copies in stored_copies(h).items():
+            issues.append(f"{tool} has {copies} extra cop{'y' if copies == 1 else 'ies'} of a Bossku hook in "
+                          f"~/.{tool}/hooks.json; `bossku hooks install` folds them into one")
+        for command in dict.fromkeys(codex_hint_commands(h)):   # one line per command, however often it is wired
             gone = _missing_program(command)
             if gone:
                 issues.append(f"codex skill-hint hook runs {gone}, which no longer exists; "

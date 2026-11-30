@@ -592,6 +592,21 @@ test("stop gate: running the code after the edit counts, like bossku/gate.py RUN
     assert.ok(!ran(command), command);
 });
 
+test("stop gate: bossku validate counts through any launcher name, as the skill hint prints a .CMD path", () => {
+  const ran = (command) =>
+    analyze([user("fix"), toolUse("Edit", { file_path: "C:/proj/bossku/hooks.py" }), toolResult(), toolUse("Bash", { command }), toolResult()])
+      .unverifiedAfterEdit === false;
+  for (const command of [
+    "bossku validate --root .",
+    "bossku.exe validate --root .",
+    '"C:/Users/x/bin/bossku.CMD" validate --root .',
+    "C:/Users/x/bin/bossku.cmd validate --root .",
+    "bossku.bat validate",
+  ]) assert.ok(ran(command), command);
+  for (const command of ["cat bossku.cmd validate", "bossku.cmd.bak validate", "bossku.cmd --version", 'grep -n "bossku.cmd validate" README.md'])
+    assert.ok(!ran(command), command);
+});
+
 test("stop gate: read-only commands are not a verification, whatever words they hold", () => {
   const ran = (command) =>
     analyze([user("fix"), toolUse("Edit", { file_path: "C:/proj/src/app.ts" }), toolResult(), toolUse("Bash", { command }), toolResult()])

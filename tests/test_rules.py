@@ -163,6 +163,12 @@ class RuleGateRobustnessTests(unittest.TestCase):
         self.assertTrue(saved('bossku remember --project . --kind decision "tuples"'))
         self.assertTrue(saved('cd proj && bossku.exe  remember --kind decision "tuples"'))
         self.assertTrue(saved('"C:/tools/bossku.EXE" remember --kind decision "tuples"'))
+        # A `.cmd` or `.bat` shim is the launcher where pip's .exe is blocked; the skill hint prints that path.
+        self.assertTrue(saved('"C:/Users/x/bin/bossku.CMD" remember --kind decision "tuples"'))
+        self.assertTrue(saved('C:/Users/x/bin/bossku.cmd remember --kind decision "tuples"'))
+        self.assertTrue(saved('bossku.bat remember --kind decision "tuples"'))
+        self.assertFalse(saved('bossku.cmd.bak remember --kind decision "tuples"'))
+        self.assertFalse(saved('cat bossku.cmd remember'))
         self.assertFalse(saved('grep -n "bossku remember" AGENTS.md'))
         self.assertFalse(saved('echo bossku remember'))
         self.assertFalse(saved('bossku remember --project . --kind decision "<the rule as the user stated it, and why>"'))

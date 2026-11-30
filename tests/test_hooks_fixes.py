@@ -103,6 +103,228 @@ class OwnershipTests(unittest.TestCase):
                 self.assertNotIn("stop", json.loads(path.read_text(encoding="utf-8"))["hooks"])
 
 
+REAL_WHICH = shutil.which
+CMD_SHIM = "C:/Users/x/bin/bossku.CMD"   # a hand-written launcher: `shutil.which("bossku")` returns it with PATHEXT's case
+
+
+def with_launcher(path):
+    """`bossku` resolves to `path`; every other program is looked up as usual."""
+    return mock.patch("bossku.hooks.shutil.which", side_effect=lambda name, *a, **k: path if name == "bossku" else REAL_WHICH(name, *a, **k))
+
+
+class LauncherNameTests(unittest.TestCase):
+    """A launcher that is not `bossku` or `bossku.exe` (a `.cmd` shim where pip's .exe is blocked) is still ours.
+    Before the fix the installers did not know their own command, so every install added one more copy of each hook."""
+
+    OURS = ["sync-hook", "skill-hint", "verify-gate", "session-brief", "learn-gate"]
+
+    def claude_home(self, tmp, hooks=None):
+        home = Path(tmp)
+        (home / ".claude").mkdir()
+        if hooks is not None:
+            (home / ".claude" / "settings.json").write_text(json.dumps({"hooks": hooks}), encoding="utf-8")
+        return home
+
+    def count(self, home, word):
+        return sum(command.endswith(" " + word) for entries in settings_of(home)["hooks"].values() for command in commands_in(entries))
+
+    def test_every_launcher_name_and_quoting_is_ours(self):
+        from bossku.hooks import _owner_pattern
+        back = "C:" + chr(92) + "Users" + chr(92) + "x" + chr(92) + "bin" + chr(92)
+        for launcher in ['"C:/Users/x/bin/bossku.CMD"', '"C:/Users/x/bin/bossku.cmd"', "C:/Users/x/bin/bossku.CMD",
+                         back + "bossku.CMD", "'C:/Program Files/b/bossku.bat'", "bossku.bat", "bossku.com", "bossku.ps1",
+                         '"C:/x/bossku.EXE"', "bossku.exe", "bossku"]:
+            for marker in self.OURS:
+                self.assertTrue(_owner_pattern(marker).search(f"{launcher} {marker}"), f"{launcher} {marker}")
+            self.assertTrue(_owner_pattern("skill-hint").search(f"{launcher} skill-hint --host codex"), launcher)
+
+    def test_a_users_own_command_named_like_a_launcher_is_not_ours(self):
+        from bossku.hooks import _owner_pattern
+        for command in ["my-bossku.cmd sync-hook", "C:/tools/notbossku.cmd sync-hook", "bossku.cmd.bak sync-hook",
+                        "bossku.cmdline sync-hook", "bossku.cmd sync-hook-notes", "bossku.txt sync-hook",
+                        "node C:/tools/bossku.cmd.js sync-hook", "bossku.cmd", "bossku.cmd  remember"]:
+            self.assertIsNone(_owner_pattern("sync-hook").search(command), command)
+
+    def test_claude_installing_twice_through_a_cmd_shim_leaves_one_of_each(self):
+        with tempfile.TemporaryDirectory() as tmp, with_launcher(CMD_SHIM):
+            home = self.claude_home(tmp)
+            first = install_hooks(home=home, tools=("claude_code",))["claude_code"]
+            self.assertEqual(first["status"], "installed")
+            before = (home / ".claude" / "settings.json").read_bytes()
+            for _ in range(3):
+                self.assertEqual(install_hooks(home=home, tools=("claude_code",))["claude_code"]["status"], "already_installed")
+            self.assertEqual((home / ".claude" / "settings.json").read_bytes(), before)
+            self.assertEqual({word: self.count(home, word) for word in self.OURS},
+                             {"sync-hook": 2, "skill-hint": 1, "verify-gate": 1, "session-brief": 1, "learn-gate": 1})
+            self.assertIn(f'"{CMD_SHIM}" sync-hook', commands_in(settings_of(home)["hooks"]["Stop"]))
+
+    def test_copies_an_older_version_left_are_folded_into_one_and_the_users_hooks_stay(self):
+        def ours(word, **extra):
+            return {"hooks": [{"type": "command", "command": f'"{CMD_SHIM}" {word}', **extra}]}
+
+        mine = command_hook("node C:/tools/sync-hook.js")
+        stored = {
+            "Stop": [mine] + [ours("sync-hook"), ours("learn-gate", timeout=15)] * 10,
+            "SessionEnd": [ours("sync-hook")] * 10,
+            "UserPromptSubmit": [ours("skill-hint", timeout=10)] * 10 + [command_hook("echo mine")],
+            "SessionStart": [ours("session-brief", timeout=10)] * 10,
+        }
+        with tempfile.TemporaryDirectory() as tmp, with_launcher(CMD_SHIM):
+            home = self.claude_home(tmp, stored)
+            result = install_hooks(home=home, tools=("claude_code",))["claude_code"]
+            self.assertEqual((result["status"], result["added"], result["copies_removed"]), ("installed", ["verify-gate"], 45))
+            hooks = settings_of(home)["hooks"]
+            self.assertEqual({word: self.count(home, word) for word in self.OURS},
+                             {"sync-hook": 2, "skill-hint": 1, "verify-gate": 1, "session-brief": 1, "learn-gate": 1})
+            self.assertEqual(hooks["Stop"][0], mine)
+            self.assertIn(command_hook("echo mine"), hooks["UserPromptSubmit"])
+            self.assertEqual(hooks["Stop"][2]["hooks"][0]["timeout"], 15)   # the kept copy is the stored one, timeout and all
+            backups = [p.name for p in (home / ".claude").iterdir() if ".bak-" in p.name]
+            self.assertEqual(len(backups), 1, backups)   # the ten copies are still in the backup
+            before = (home / ".claude" / "settings.json").read_bytes()
+            self.assertEqual(install_hooks(home=home, tools=("claude_code",))["claude_code"]["status"], "already_installed")
+            self.assertEqual((home / ".claude" / "settings.json").read_bytes(), before)
+
+    def test_folding_alone_adds_nothing_and_says_how_many_copies_went(self):
+        with tempfile.TemporaryDirectory() as tmp, with_launcher(CMD_SHIM):
+            home = self.claude_home(tmp)
+            install_hooks(home=home, tools=("claude_code",))
+            path = home / ".claude" / "settings.json"
+            data = settings_of(home)
+            data["hooks"] = {event: entries * 4 for event, entries in data["hooks"].items()}
+            path.write_text(json.dumps(data), encoding="utf-8")
+            result = install_hooks(home=home, tools=("claude_code",))["claude_code"]
+            self.assertEqual(result["status"], "already_installed")
+            self.assertNotIn("added", result)
+            self.assertEqual(result["copies_removed"], 18)   # six hooks, three extra copies each
+            from bossku.cli import _hook_lines
+            self.assertIn("already set up (18 duplicate hook copies removed)", _hook_lines({"claude_code": result})[0])
+            self.assertIn("(1 duplicate hook copy removed)", _hook_lines({"cursor": {"status": "installed", "copies_removed": 1}})[0])
+            warned = {"status": "disabled_by_user", "warning": "hooks = false", "copies_removed": 9}
+            self.assertIn("(hooks = false; 9 duplicate hook copies removed)", _hook_lines({"codex": warned})[0])
+            self.assertEqual({word: self.count(home, word) for word in self.OURS},
+                             {"sync-hook": 2, "skill-hint": 1, "verify-gate": 1, "session-brief": 1, "learn-gate": 1})
+            self.assertNotIn("copies_removed", install_hooks(home=home, tools=("claude_code",))["claude_code"])
+
+    def test_only_exact_copies_are_folded_so_nothing_a_user_wrote_is_lost(self):
+        ours = f'"{CMD_SHIM}" skill-hint'
+        plain = {"hooks": [{"type": "command", "command": ours, "timeout": 10}]}
+        slower = {"hooks": [{"type": "command", "command": ours, "timeout": 30}]}
+        shared = {"hooks": [{"type": "command", "command": "echo mine"}, {"type": "command", "command": ours, "timeout": 10}]}
+        with tempfile.TemporaryDirectory() as tmp, with_launcher(CMD_SHIM):
+            home = self.claude_home(tmp, {"UserPromptSubmit": [shared, plain, plain, slower, shared, plain]})
+            install_hooks(home=home, tools=("claude_code",))
+            self.assertEqual(settings_of(home)["hooks"]["UserPromptSubmit"], [shared, plain, slower])
+
+    def test_an_exe_entry_from_before_the_shim_is_replaced_once(self):
+        old = command_hook('"C:/Python312/Scripts/bossku.exe" sync-hook')
+        with tempfile.TemporaryDirectory() as tmp, with_launcher(CMD_SHIM):
+            home = self.claude_home(tmp, {"Stop": [old], "SessionEnd": [old]})
+            for _ in range(3):
+                install_hooks(home=home, tools=("claude_code",))
+            self.assertEqual(self.count(home, "sync-hook"), 2)
+            self.assertNotIn("bossku.exe", json.dumps(settings_of(home)))
+
+    def test_doctor_and_uninstall_see_hooks_written_through_a_cmd_shim(self):
+        from bossku.doctor import claude_hook_state
+        from bossku.hooks import hooks_status
+        with tempfile.TemporaryDirectory() as tmp, with_launcher(CMD_SHIM):
+            home = self.claude_home(tmp, {"Stop": [command_hook("echo mine")]})
+            install_hooks(home=home, tools=("claude_code",))
+            present, missing, problems = claude_hook_state(home)
+            self.assertEqual(missing, [])
+            self.assertEqual(len(present), 6)
+            self.assertTrue(hooks_status(home)["claude_code"])
+            self.assertEqual(uninstall_hooks(home=home, tools=("claude_code",))["claude_code"]["status"], "removed")
+            self.assertEqual(settings_of(home)["hooks"], {"Stop": [command_hook("echo mine")]})
+
+    def test_doctor_names_stored_copies_until_an_install_folds_them(self):
+        from bossku.doctor import gather_doctor_issues
+        sync = command_hook(f'"{CMD_SHIM}" sync-hook')
+        hint = {"hooks": [{"type": "command", "command": f'"{CMD_SHIM}" skill-hint', "timeout": 10}]}
+        codex_hint = {"hooks": [{"type": "command", "command": f"{CMD_SHIM} skill-hint --host codex", "timeout": 10}]}
+        # The same command with another timeout is not an exact copy: an install keeps it, so doctor must not count it.
+        slower = {"hooks": [{"type": "command", "command": f"{CMD_SHIM} skill-hint --host codex", "timeout": 30}]}
+        with tempfile.TemporaryDirectory() as tmp, with_launcher(CMD_SHIM):
+            home = self.claude_home(tmp, {"Stop": [sync] * 10, "UserPromptSubmit": [hint] * 3})
+            for tool, hooks in ((".codex", {"UserPromptSubmit": [codex_hint] * 10 + [slower]}),
+                                (".cursor", {"stop": [{"command": f"{CMD_SHIM} sync-hook"}] * 2})):
+                (home / tool).mkdir()
+                (home / tool / "hooks.json").write_text(json.dumps({"version": 1, "hooks": hooks}), encoding="utf-8")
+            save_user_config({"installed_from": str(ROOT)}, home)
+
+            def repeats():
+                return sorted(issue.split(";")[0] for issue in gather_doctor_issues(ROOT, home) if " extra cop" in issue)
+
+            self.assertEqual(repeats(), [
+                "claude_code skill-hint hook has 2 extra copies in ~/.claude/settings.json",
+                "claude_code sync (Stop) hook has 9 extra copies in ~/.claude/settings.json",
+                "codex has 9 extra copies of a Bossku hook in ~/.codex/hooks.json",
+                "cursor has 1 extra copy of a Bossku hook in ~/.cursor/hooks.json",
+            ])
+            install_hooks(home=home, tools=("claude_code", "codex", "cursor"))
+            self.assertEqual(repeats(), [])
+            kept = json.loads((home / ".codex" / "hooks.json").read_text(encoding="utf-8"))["hooks"]["UserPromptSubmit"]
+            self.assertEqual(kept, [codex_hint, slower])
+
+    def test_a_codex_entry_that_the_repoint_turns_into_a_copy_is_folded_in_the_same_install(self):
+        old = {"hooks": [{"type": "command", "command": '"C:/Python 312/python.exe" -m bossku sync-hook', "timeout": 20}]}
+        with tempfile.TemporaryDirectory() as tmp, with_launcher(CMD_SHIM):
+            home = Path(tmp)
+            (home / ".codex").mkdir()
+            path = home / ".codex" / "hooks.json"
+            install_hooks(home=home, tools=("codex",))
+            data = json.loads(path.read_text(encoding="utf-8"))
+            data["hooks"]["Stop"].append(old)
+            path.write_text(json.dumps(data), encoding="utf-8")
+            result = install_hooks(home=home, tools=("codex",))["codex"]
+            self.assertEqual(result["copies_removed"], 1)
+            self.assertEqual(len(json.loads(path.read_text(encoding="utf-8"))["hooks"]["Stop"]), 1)
+            before = path.read_bytes()
+            self.assertEqual(install_hooks(home=home, tools=("codex",))["codex"]["status"], "already_installed")
+            self.assertEqual(path.read_bytes(), before)
+
+    def test_codex_hint_through_a_cmd_shim_is_wired_once_and_ten_stored_copies_become_one(self):
+        from bossku.hooks import codex_hint_commands
+        hint = f"{CMD_SHIM} skill-hint --host codex"
+        with tempfile.TemporaryDirectory() as tmp, with_launcher(CMD_SHIM):
+            home = Path(tmp)
+            (home / ".codex").mkdir()
+            path = home / ".codex" / "hooks.json"
+            copy = {"hooks": [{"type": "command", "command": hint, "timeout": 10}]}
+            path.write_text(json.dumps({"hooks": {"UserPromptSubmit": [copy] * 10 + [command_hook("echo mine")]}}), encoding="utf-8")
+            result = install_hooks(home=home, tools=("codex",))["codex"]
+            self.assertEqual((result["added"], result["copies_removed"]), (["Stop", "SessionEnd"], 9))   # the hint was there: folded, not added
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["hooks"]["UserPromptSubmit"], [copy, command_hook("echo mine")])
+            self.assertEqual(codex_hint_commands(home), [hint])
+            before = path.read_bytes()
+            self.assertEqual(install_hooks(home=home, tools=("codex",))["codex"]["status"], "already_installed")
+            self.assertEqual(path.read_bytes(), before)
+            uninstall_hooks(home=home, tools=("codex",))
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["hooks"], {"UserPromptSubmit": [command_hook("echo mine")]})
+
+    def test_cursor_sync_through_a_cmd_shim_is_wired_once_and_stored_copies_become_one(self):
+        from bossku.hooks import CURSOR_EVENTS, hooks_status
+        with tempfile.TemporaryDirectory() as tmp, with_launcher(CMD_SHIM):
+            home = Path(tmp)
+            (home / ".cursor").mkdir()
+            path = home / ".cursor" / "hooks.json"
+            copy = {"command": f"{CMD_SHIM} sync-hook"}
+            path.write_text(json.dumps({"version": 1, "hooks": {"stop": [{"command": "echo mine"}] + [copy] * 10}}), encoding="utf-8")
+            result = install_hooks(home=home, tools=("cursor",))["cursor"]
+            self.assertEqual((result["status"], result["added"], result["copies_removed"]),
+                             ("installed", ["sessionEnd", "afterAgentResponse"], 9))
+            hooks = json.loads(path.read_text(encoding="utf-8"))["hooks"]
+            self.assertEqual(hooks["stop"], [{"command": "echo mine"}, copy])
+            self.assertEqual([len(hooks[event]) for event in CURSOR_EVENTS], [2, 1, 1])
+            self.assertTrue(hooks_status(home)["cursor"])
+            before = path.read_bytes()
+            self.assertEqual(install_hooks(home=home, tools=("cursor",))["cursor"]["status"], "already_installed")
+            self.assertEqual(path.read_bytes(), before)
+            uninstall_hooks(home=home, tools=("cursor",))
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["hooks"], {"stop": [{"command": "echo mine"}]})
+
+
 class CodexRepairTests(unittest.TestCase):
     """A sync command from an older install is repointed at the wrapper; it may name a Python without bossku."""
 
@@ -233,6 +455,14 @@ class OpenCodePluginTests(unittest.TestCase):
             line = next(l for l in text.splitlines() if l.startswith("const BOSSKU_ARGV = "))
             self.assertEqual(json.loads(line[len("const BOSSKU_ARGV = "):].rstrip(";")), [spaced])
             self.assertIn('child.on("error"', text)
+
+    def test_a_cmd_or_bat_shim_is_swapped_for_the_python_that_runs_the_installer(self):
+        # Node refuses to start a .cmd or .bat file without a shell (spawn EINVAL), so the plugin would never sync.
+        for shim in ("C:/Users/x/bin/bossku.CMD", "C:/Users/x/bin/bossku.cmd", "C:/Program Files/b/bossku.bat"):
+            with self.subTest(shim=shim), tempfile.TemporaryDirectory() as tmp:
+                text = self.install_plugin(tmp, shim).read_text(encoding="utf-8")
+                line = next(l for l in text.splitlines() if l.startswith("const BOSSKU_ARGV = "))
+                self.assertEqual(json.loads(line[len("const BOSSKU_ARGV = "):].rstrip(";")), [sys.executable, "-m", "bossku"])
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_a_missing_binary_warns_and_the_host_process_keeps_running(self):

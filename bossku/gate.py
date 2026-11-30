@@ -355,8 +355,9 @@ def shows_code_without_editing(transcript_lines) -> bool:
     return _pasted(turn.request, turn.calls, turn.reply)
 
 
-# A real save: `bossku remember ...` (also bossku.exe or a path to it), not a search for the text and not the placeholder.
-SAVES_A_NOTE = re.compile(r"(?:^|[\s;&|(`'\"/\\])bossku(?:\.exe)?['\"]?\s+remember\b", re.IGNORECASE)
+# A real save: `bossku remember ...` (also bossku.exe, a .cmd or .bat shim, or a path to one: the same launcher names as
+# LAUNCHER in bossku/hooks.py), not a search for the text and not the placeholder.
+SAVES_A_NOTE = re.compile(r"(?:^|[\s;&|(`'\"/\\])bossku(?:\.(?:exe|cmd|bat|com|ps1))?['\"]?\s+remember\b", re.IGNORECASE)
 READS_ONLY = re.compile(r"^\s*(?:(?:sudo|command)\s+)?(?:\S*[\\/])?(?:(?:git\s+grep|grep|egrep|rg|cat|echo|printf|head|tail"
                         r"|less|more|type|findstr|ls|dir|wc|stat|which|where|gc|gci|sls|write-output|write-host"
                         r"|get-content|get-childitem|select-string)(?:\.exe)?(?![\w.-])|sed\s+-n\b)", re.IGNORECASE)

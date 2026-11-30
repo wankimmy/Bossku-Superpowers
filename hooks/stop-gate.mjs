@@ -59,7 +59,8 @@ const VERIFY_PATTERNS = [
   /\b(tsc|eslint|biome\s+(check|lint)|ruff|mypy|pyright|flake8|pylint|black\s+--check|pint|phpstan|psalm|golangci-lint|clippy|rubocop|swiftlint)\b/i,
   /\bgo\s+(test|vet|build)\b|\bcargo\s+(test|check|clippy|build)\b|\bdotnet\s+(test|build)\b|\b(gradlew?|mvn)\s+(test|check|verify)\b/i,
   /\bmake\s+(test|check|lint|build)\b|\bnode\s+(--test|--check)\b|\bdeno\s+(test|lint|check)\b|\bphp\s+-l\b/i,
-  /\bbossku\s+validate\b|\bpython3?(\.exe)?"?\s+-m\s+(bossku\s+validate|unittest|pytest|py_compile)\b/i,
+  // `bossku` under any launcher name (the same list as LAUNCHER in bossku/hooks.py): the skill hint prints a `bossku.CMD` path.
+  /\bbossku(?:\.(?:exe|cmd|bat|com|ps1))?["']?\s+validate\b|\bpython3?(\.exe)?"?\s+-m\s+(bossku\s+validate|unittest|pytest|py_compile)\b/i,
   /\bplaywright\s+(test|screenshot)\b|shot\.mjs|\bcurl\b[^|]{0,2000}(localhost|127\.0\.0\.1|:\d{4})|\bgit\s+diff\s+--check\b/i,
 ];
 // Running the code is the check the gate asks for, same rule as bossku/gate.py RUNS_CODE: a script, `-c`, or a heredoc
