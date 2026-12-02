@@ -37,7 +37,7 @@ A review assesses both the implementation and whether it achieves the intended o
 | **P2 — Should-fix** | Confusing UI (a message wrong for its state, no feedback, a disabled control with no reason, different words for one thing), weak error handling, unclear contract, maintainability debt | Fix in this PR; move it to a follow-up only when the user agrees and it is tracked |
 | **P3 — Nit** | Good to have: style, naming, minor readability | Optional. Never changes the verdict or holds an approval back; the author may skip it without a reply. Report three at most and drop anything too minor to matter |
 
-P0 to P2 decide the verdict; nits never do. When unsure between P2 and P3, ask whether it can confuse a user, hide a failure or slow the next change; if yes, it is P2. A known bug or a path that does not work is never a nit. Too minor to report: taste, a tiny wording or spacing point, and anything a linter or formatter already handles.
+P0 to P2 decide the verdict; nits never do. When unsure between P2 and P3, ask whether it can confuse a user, hide a failure or slow the next change; if yes, it is P2. A known bug or a path that does not work is never a nit. A failure on a new line that any code path can reach (validation that lets the input through, a cast, an admin or import endpoint, old data) is P2 at least, however rare the input; only a rule that makes the input impossible drops it (SKILL.md, "Reachable, not likely"). Too minor to report: taste, a tiny wording or spacing point, and anything a linter or formatter already handles.
 
 Security severities come from `bosskuai-security-gate` (Alert threshold, `../bosskuai-security-gate/SKILL.md`). Critical and High are P0 (block). Medium and Low are not mapped to a P level here: they follow that threshold and never change the verdict on their own. Wrong-for-state UI is P2 at least and is fixed in this PR; the rule is in step 4, UI/UX.
 
@@ -159,6 +159,7 @@ Security severities come from `bosskuai-security-gate` (Alert threshold, `../bos
    - [ ] Material recommendations considered and, when useful, included with verification and timing
    - [ ] Verdict is defensible: if asked "why did you approve this?", the answer is in the review
    - [ ] The verdict rests on P0 to P2 and CI only; nits are marked optional, three at most, each worth the author's time
+   - [ ] Severity sweep done: no P3 can throw, fail a request, show wrong data or lose data through a reachable input
    - [ ] Non-goals stated: what was NOT reviewed and why (scope, familiarity, time constraints)
    - [ ] No finding was added from assumption — every finding traces to specific evidence in the diff
 

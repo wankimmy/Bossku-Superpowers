@@ -21,6 +21,8 @@ Assume the change is wrong until the code, tests and callers show otherwise. Rev
 - **Findings to fix mean Request changes,** posted as a review, never as a plain comment or "approve with comments".
 - **Confusing UI is a fix, not a nit** (step 4, UI/UX).
 - **Docs and rules changes:** a statement that is right but covers fewer cases than the code (another state, role or precondition), or a catalog row the paired code change makes stale, is an ask with suggested wording, not a nit. Wording taste alone stays a nit or nothing.
+- **Reachable, not likely.** A crash, exception, wrong output or data loss on a line the change adds is P2 at least once any path in the code can produce the input: a validation rule that lets it through, a cast, an admin or import endpoint, old data. "Today's data has none" or "the app never sends it" does not lower it. It drops only when validation or types make the input impossible; quote the rule that does. If one bad record can fail a whole download, page or job for everyone, it is P2 even when the record is rare.
+- **Severity sweep before posting.** Re-read every P3 and ask: can it throw, fail a request, show wrong data or lose data? If yes, check reachability (above) and raise it. A verifier or second reviewer may fix the facts or refute a finding, but "unlikely" never moves a confirmed, reachable failure below P2.
 
 **Steps:**
 
