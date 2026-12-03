@@ -175,7 +175,7 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("verify-gate", help="Internal: Stop hook that sends the agent back to run its code once",
                    parents=[child])
-    sub.add_parser("learn-gate", help="Internal: Stop hook that asks for a learn pass every N tool calls",
+    sub.add_parser("learn-gate", help="Internal: Stop hook that asks for a learn pass after N tool calls with no learning",
                    parents=[child])
     p_evidence = sub.add_parser("evidence", help="Print what the last turn of a transcript ran: edits, checks, state",
                                 parents=[child])

@@ -482,7 +482,16 @@ CONSOLIDATE_EVERY = 5  # every 5th pass is a consolidation pass
 GATE_STATE = "learn-gate.json"
 GATE_KEEP = 200        # sessions remembered in the gate state
 MARKER = "[bossku-learn]"
-_TOOL_USE = re.compile(rb'"type":\s?"tool_use"')
+# A tool call and its id. Claude Code writes some calls twice (the `api-request-blob` copy for the next request), so a
+# call with an id counts once; one without an id (another writer) counts per match.
+_TOOL_USE = re.compile(rb'"type":\s?"tool_use"(?:,\s?"id":\s?"([^"\\]+)")?')
+# A call that saved a lesson: `bossku remember`, `bossku learn apply` (also `bossku.CMD`, `python -m bossku`) inside
+# a command string, or the bosskuai-learn skill. It restarts the count, so work that already learned is not sent back.
+_LEARN_CALL = re.compile(
+    rb'"command":\s?"(?:[^"\\]|\\.)*?\bbossku(?:\.cmd)?(?:\\")?\s+(?:remember|learn\s+apply)\b'
+    rb'|"skill":\s?"bosskuai-learn"',
+    re.IGNORECASE,
+)
 
 LEARN_REASON = (
     MARKER + " Auto-learn: this session made {n} tool calls since the last learn pass. Before you finish, run the "
@@ -512,18 +521,35 @@ def _every_n() -> int:
         return EVERY_N
 
 
-def _count_tool_calls(path: str) -> int:
-    """Tool calls in a Claude Code transcript, counted on the raw bytes in 1 MiB blocks (no JSON parse, any size).
-    A match never spans lines, so each block is cut after its last newline and the rest carried to the next."""
-    count, carry = 0, b""
+def _count_tool_calls(path: str) -> tuple[int, int]:
+    """(tool calls, the count at the last call that saved a lesson) in a Claude Code transcript. Read as raw bytes in
+    1 MiB blocks (no JSON parse, any size), one line at a time: a call never spans lines, so each block is cut after
+    its last newline and the rest carried to the next. A line only counts as learning when it brings a new call."""
+    count, last_learn, seen, carry = 0, 0, set(), b""
+
+    def scan(lines: bytes) -> None:
+        nonlocal count, last_learn
+        for line in lines.split(b"\n"):
+            new = 0
+            for call_id in _TOOL_USE.findall(line):
+                if not call_id:
+                    new += 1
+                elif call_id not in seen:
+                    seen.add(call_id)
+                    new += 1
+            count += new
+            if new and _LEARN_CALL.search(line):
+                last_learn = count
+
     with open(path, "rb") as fh:
         while True:
             block = fh.read(1 << 20)
             data = carry + block
             if not block:
-                return count + len(_TOOL_USE.findall(data))
+                scan(data)
+                return count, last_learn
             cut = data.rfind(b"\n") + 1
-            count += len(_TOOL_USE.findall(data, 0, cut))
+            scan(data[:cut])
             carry = data[cut:]
 
 
@@ -546,8 +572,9 @@ def _save_gate_state(state: dict, home: Path | None) -> None:
 
 
 def learn_gate_output(payload_text: str, *, home: Path | None = None) -> dict:
-    """What the `learn-gate` Stop hook prints: a block asking for a learn pass once every N tool calls, else nothing.
-    Never raises, never blocks a stop that another hook already blocked (no loops), never blocks twice per window."""
+    """What the `learn-gate` Stop hook prints: a block asking for a learn pass after N tool calls with no learning,
+    else nothing. The count restarts at the gate's last ask and at the last call that saved a lesson. Never raises,
+    never blocks a stop that another hook already blocked (no loops), never blocks twice per window."""
     if auto_learn_off():
         return {}
     try:
@@ -557,10 +584,10 @@ def learn_gate_output(payload_text: str, *, home: Path | None = None) -> dict:
         path, session = payload.get("transcript_path"), payload.get("session_id")
         if not isinstance(path, str) or not path or not isinstance(session, str) or not session:
             return {}
-        calls = _count_tool_calls(path)
+        calls, last_learn = _count_tool_calls(path)
         state = _load_gate_state(home)
         seen = state["sessions"].get(session) or {}
-        since = calls - int(seen.get("calls", 0))
+        since = calls - max(int(seen.get("calls", 0)), last_learn)
         if since < _every_n():
             return {}
         passes = int(state.get("passes", 0)) + 1

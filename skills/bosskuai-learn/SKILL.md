@@ -9,7 +9,7 @@ Turn what this session taught into learned skills that later sessions read, and 
 
 ## When it runs
 
-- **Automatically.** The `learn-gate` Stop hook sends you back once every 50 tool calls (`BOSSKU_LEARN_EVERY_N`). Every fifth time it asks for a consolidation pass instead. `BOSSKU_AUTO_LEARN=off` turns it off; that switch is the user's, never yours.
+- **Automatically.** The `learn-gate` Stop hook sends you back after 50 tool calls with no learning (`BOSSKU_LEARN_EVERY_N`); a `bossku remember`, `bossku learn apply` or `bosskuai-learn` call restarts the count. Every fifth time it asks for a consolidation pass instead. `BOSSKU_AUTO_LEARN=off` turns it off; that switch is the user's, never yours.
 - **On demand.** The user says `/learn`, "learn from this", or "save this as a skill".
 
 ## Learn pass

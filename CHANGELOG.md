@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Auto-learn asks less often, and only when nothing was learned.** The `learn-gate` hook counted some tool calls twice (Claude Code writes an `api-request-blob` copy of a call for the next request), so it asked about every 30 calls, not 50. It now counts a call once by its id. A `bossku remember`, `bossku learn apply` or `bosskuai-learn` call restarts the count, so a session that already saved its lessons is not sent back.
+
 ## v2.15.1 - Reviews are sized by risk and start from the requirements
 
 ### Changed

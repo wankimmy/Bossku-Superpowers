@@ -16,7 +16,7 @@ Free and open source ([MIT](LICENSE)). Works with **Claude Code, Codex, Cursor, 
 
 1. **It checks the work.** If the agent changed code and never ran a test, lint, build or the code itself, Bossku sends it back once.
 2. **It stops costly mistakes.** `git reset --hard`, a plain force push, `rm -rf ~` and similar are refused. `git push`, a PR merge, `npm publish` and deploys wait for your yes.
-3. **It remembers your rules.** The agent saves the rules and decisions you give as notes. The next session starts with the newest ones. Every 50 tool calls, useful lessons become small skills.
+3. **It remembers your rules.** The agent saves the rules and decisions you give as notes. The next session starts with the newest ones. After 50 tool calls with nothing saved, the agent is asked to turn useful lessons into small skills.
 4. **One install, all your tools.** The same skills go to Claude Code, Codex, Cursor, OpenCode and OMP.
 5. **Tested in public.** We publish the numbers, including where Bossku does not win.
 

@@ -349,6 +349,13 @@ def tool_line(n):
                                                                       "input": {"command": f"echo {n}"}}]}})
 
 
+def call_line(call_id, command="echo hi", name="Bash", key="command", kind="assistant"):
+    """A tool call as Claude Code writes it (compact JSON, the id right after the type). kind="api-request-blob"
+    is the copy Claude Code writes again for the next API request: same id, not a new call."""
+    block = {"type": "tool_use", "id": call_id, "name": name, "input": {key: command}}
+    return json.dumps({"type": kind, "message": {"role": "assistant", "content": [block]}}, separators=(",", ":"))
+
+
 class LearnGateTests(LearnCase):
     def setUp(self):
         super().setUp()
@@ -402,6 +409,50 @@ class LearnGateTests(LearnCase):
             fh.write("x" * ((1 << 20) - 5))   # the first match straddles the 1 MiB block edge
             fh.write(line * 10)
         self.assertEqual(self.gate()["decision"], "block")
+
+    def write(self, *lines):
+        with open(self.transcript, "a", encoding="utf-8") as fh:
+            fh.write("".join(line + "\n" for line in lines))
+
+    def calls_with_ids(self, start, n, *, repeated=False):
+        for i in range(start, start + n):
+            self.write(call_line(f"toolu_{i:04d}"))
+            if repeated:   # the api-request-blob copy of the same call
+                self.write(call_line(f"toolu_{i:04d}", kind="api-request-blob"))
+
+    def test_a_call_written_twice_counts_once(self):
+        self.calls_with_ids(0, 9, repeated=True)      # 18 matches, 9 calls
+        self.assertEqual(self.gate(), {})
+        self.calls_with_ids(9, 1, repeated=True)
+        gate = self.gate()
+        self.assertEqual(gate["decision"], "block")
+        self.assertIn("made 10 tool calls", gate["reason"])
+
+    def test_a_learn_or_remember_call_restarts_the_count(self):
+        learn_calls = {
+            "remember": call_line("toolu_L", 'cd /c/x && bossku remember --project . --kind decision \\"rule\\"'),
+            "learn apply": call_line("toolu_L", '"C:/Users/u/bin/bossku.CMD" learn apply intent.json --project .'),
+            "python -m": call_line("toolu_L", "python -m bossku remember --project . --kind learning x"),
+            "skill": call_line("toolu_L", "bosskuai-learn", name="Skill", key="skill"),
+        }
+        for label, line in learn_calls.items():
+            with self.subTest(label):
+                self.transcript.unlink(missing_ok=True)
+                (self.home / ".bosskuai" / "learn-gate.json").unlink(missing_ok=True)
+                self.calls_with_ids(0, 8)
+                self.write(line)                      # call 9 saves a lesson
+                self.calls_with_ids(100, 9)           # 9 calls since it
+                self.assertEqual(self.gate(), {})
+                self.calls_with_ids(200, 1)           # the 10th since it
+                self.assertEqual(self.gate()["decision"], "block")
+
+    def test_learn_words_outside_a_new_call_do_not_restart_the_count(self):
+        self.calls_with_ids(0, 5)
+        self.write(json.dumps({"type": "attachment", "content": "save it with bossku remember --project ."}),
+                   call_line("toolu_list", "bossku learn list"),          # reading is not learning
+                   call_line("toolu_0001", "bossku remember --project . x", kind="api-request-blob"))  # old id
+        self.calls_with_ids(10, 4)
+        self.assertEqual(self.gate()["decision"], "block")   # 5 + 1 + 4 = 10 new calls, none of them learn
 
     def test_hook_is_installed_beside_the_others_and_removed(self):
         (self.home / ".claude").mkdir()
