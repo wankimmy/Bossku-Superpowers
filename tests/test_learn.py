@@ -434,6 +434,10 @@ class LearnGateTests(LearnCase):
             "learn apply": call_line("toolu_L", '"C:/Users/u/bin/bossku.CMD" learn apply intent.json --project .'),
             "python -m": call_line("toolu_L", "python -m bossku remember --project . --kind learning x"),
             "skill": call_line("toolu_L", "bosskuai-learn", name="Skill", key="skill"),
+            # On its own line after another command: the transcript stores the newline as \n, so no \b before it.
+            "after a newline": call_line("toolu_L", "cat >> notes.md <<'EOF'\nnote\nEOF\nbossku remember --project . x"),
+            "after a tab": call_line("toolu_L", "cd /c/x &&\tbossku remember --project . x"),
+            "after CRLF": call_line("toolu_L", "echo saved\r\nbossku.CMD learn apply intent.json --project ."),
         }
         for label, line in learn_calls.items():
             with self.subTest(label):
@@ -450,9 +454,10 @@ class LearnGateTests(LearnCase):
         self.calls_with_ids(0, 5)
         self.write(json.dumps({"type": "attachment", "content": "save it with bossku remember --project ."}),
                    call_line("toolu_list", "bossku learn list"),          # reading is not learning
+                   call_line("toolu_word", "mybossku remember x"),        # another word, not the CLI
                    call_line("toolu_0001", "bossku remember --project . x", kind="api-request-blob"))  # old id
         self.calls_with_ids(10, 4)
-        self.assertEqual(self.gate()["decision"], "block")   # 5 + 1 + 4 = 10 new calls, none of them learn
+        self.assertEqual(self.gate()["decision"], "block")   # 5 + 2 + 4 = 11 new calls, none of them learn
 
     def test_hook_is_installed_beside_the_others_and_removed(self):
         (self.home / ".claude").mkdir()

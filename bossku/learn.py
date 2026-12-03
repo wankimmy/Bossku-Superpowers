@@ -487,8 +487,10 @@ MARKER = "[bossku-learn]"
 _TOOL_USE = re.compile(rb'"type":\s?"tool_use"(?:,\s?"id":\s?"([^"\\]+)")?')
 # A call that saved a lesson: `bossku remember`, `bossku learn apply` (also `bossku.CMD`, `python -m bossku`) inside
 # a command string, or the bosskuai-learn skill. It restarts the count, so work that already learned is not sent back.
+# The transcript stores a newline, CR or tab in a command as `\n`, `\r`, `\t`, so `\b` alone misses a call that starts
+# a new line (after a heredoc, say): the escaped one counts as a boundary too.
 _LEARN_CALL = re.compile(
-    rb'"command":\s?"(?:[^"\\]|\\.)*?\bbossku(?:\.cmd)?(?:\\")?\s+(?:remember|learn\s+apply)\b'
+    rb'"command":\s?"(?:[^"\\]|\\.)*?(?:\b|(?<=\\[nrt]))bossku(?:\.cmd)?(?:\\")?\s+(?:remember|learn\s+apply)\b'
     rb'|"skill":\s?"bosskuai-learn"',
     re.IGNORECASE,
 )
