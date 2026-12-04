@@ -60,13 +60,15 @@ def main(argv: list[str] | None = None) -> int:
 
     p_install = sub.add_parser("install", help="Install skills to user-level agent dirs", parents=[child, json_flag])
     p_install.add_argument("--profile", choices=list(PROFILES), default=None,
-                           help="lean lists 28 skills with short descriptions and keeps the rest "
+                           help="lean lists 29 skills with short descriptions and keeps the rest "
                                 "reachable through bossku skills show; core is the minimal set; engineering is "
                                 "everything except the marketing pack; full lists everything. "
                                 "Default: the profile already installed, else lean")
     p_install.add_argument("--vault", type=str, default=None, help="Obsidian vault path")
+    p_install.add_argument("--vault-folder", metavar="NAME",
+                           help="folder for project memory inside the vault (fresh installs: Projects)")
     p_install.add_argument("--memory-storage", choices=["repo", "obsidian"], default=None,
-                           help="primary memory storage (obsidian keeps memory outside repos)")
+                           help="primary memory storage (defaults to obsidian when a vault is configured)")
     _install_choices(p_install)
 
     p_init = sub.add_parser("init", help="Initialize project adapter", parents=[child, json_flag])
@@ -75,6 +77,7 @@ def main(argv: list[str] | None = None) -> int:
     p_init.add_argument("--profile", choices=list(PROFILES), default="core")
 
     p_update = sub.add_parser("update", help="Refresh user-level skills from repo", parents=[child, json_flag])
+    p_update.add_argument("--dry-run", action="store_true", help="preview the memory upgrade without writing files")
     _install_choices(p_update)
     p_doctor = sub.add_parser("doctor", help="Check install health", parents=[child])
     p_doctor.add_argument(
@@ -224,18 +227,27 @@ def main(argv: list[str] | None = None) -> int:
             kept = load_user_config(home).get("profile")
             profile = args.profile or (kept if kept in PROFILES else "lean")
             result = install_user(root=root, home=home, profile=profile, vault=args.vault,
-                                  memory_storage=args.memory_storage, **_choices(args))
-            _emit(result, args.as_json, lambda r: _install_summary(r, "installed", profile))
+                                  vault_folder=args.vault_folder,
+                                  memory_storage=args.memory_storage,
+                                  **({"replace_rules_copy": True} if args.replace_rules_copy else {}), **_choices(args))
+            _emit(result, args.as_json, lambda r: _install_summary(
+                r, "installed", profile, replace_asked=args.replace_rules_copy))
             return 1 if _hook_failed(result.get("hooks") or {}) else 0
         if args.command == "init":
             result = init_project(args.project, root=root, home=home, portable=args.portable, profile=args.profile)
             _emit(result, args.as_json, _init_summary)
             return 0
         if args.command == "update":
+            if args.dry_run:
+                result = update_user(root=root, home=home, dry_run=True)
+                _emit(result, args.as_json, lambda r: "\n".join(r["memory_upgrade"]) or "Memory is up to date.")
+                return 0
             choices = _choices(args)
-            result = _update_with(root, home, choices) if choices else update_user(root=root, home=home)
-            _emit(result, args.as_json,
-                  lambda r: _install_summary(r, "updated", load_user_config(home).get("profile", "full")))
+            replace = args.replace_rules_copy
+            result = (_update_with(root, home, choices, replace) if choices
+                      else update_user(root=root, home=home, **({"replace_rules_copy": True} if replace else {})))
+            _emit(result, args.as_json, lambda r: _install_summary(
+                r, "updated", load_user_config(home).get("profile", "full"), replace_asked=replace))
             return 1 if _hook_failed(result.get("hooks") or {}) else 0
         if args.command == "doctor":
             return _doctor(root, home, getattr(args, "project", None))
@@ -481,6 +493,10 @@ def _install_choices(parser: argparse.ArgumentParser) -> None:
                              "description on a 1M-context model (never lowers it; costs context in every session); "
                              "--no-fit-skill-list stops doing that and leaves the value as it is; "
                              "default: keep the saved choice (off for a first install)")
+    parser.add_argument("--replace-rules-copy", action="store_true",
+                        help="replace an edited or older copy of AGENTS.md at the top of ~/.claude/CLAUDE.md, "
+                             "~/.codex/AGENTS.md or ~/.config/opencode/AGENTS.md; "
+                             "the old file is kept beside it as <name>.bossku-bak")
 
 
 def _choices(args) -> dict:
@@ -488,12 +504,15 @@ def _choices(args) -> dict:
     return {name: getattr(args, name) for name in names if getattr(args, name, None) is not None}
 
 
-def _update_with(root: Path | None, home: Path | None, choices: dict) -> dict:
-    """`bossku update` with a choice: the refresh update_user does (saved profile, vault and checkout), plus the choice."""
+def _update_with(root: Path | None, home: Path | None, choices: dict, replace_rules_copy: bool = False) -> dict:
+    """`bossku update` with a choice: the refresh update_user does (saved profile and checkout), plus the choice.
+
+    The saved vault stays in the config; passing it here would count as an explicit --vault and switch storage."""
     cfg = load_user_config(home)
     if root is None and cfg.get("installed_from"):
         root = Path(cfg["installed_from"])
-    return install_user(root=root, home=home, profile=cfg.get("profile", "full"), vault=cfg.get("obsidian_vault"), **choices)
+    return install_user(root=root, home=home, profile=cfg.get("profile", "full"),
+                        **({"replace_rules_copy": True} if replace_rules_copy else {}), **choices)
 
 
 def _vault(args, home) -> int:
@@ -611,7 +630,7 @@ def _hook_lines(hooks: dict, indent: str = "  ") -> list[str]:
     return lines
 
 
-def _install_summary(r: dict, verb: str, profile: str) -> str:
+def _install_summary(r: dict, verb: str, profile: str, *, replace_asked: bool = False) -> str:
     lines = [f"Bossku is {verb} (skill profile: {profile}).",
              f"  Skills: {r['installed_count']} listed for your agents"
              + (f", and {r['library_count']} more one `bossku skills show <id>` away." if r["library_count"] else ".")]
@@ -638,6 +657,8 @@ def _install_summary(r: dict, verb: str, profile: str) -> str:
             lines.append(f"  Subagents for {host} skipped: {why}.")
     if r["auto_memory_instructions"]:
         lines.append(f"  Memory and voice rules written to: {', '.join(r['auto_memory_instructions'])}")
+    lines.extend("  " + item for item in r.get("memory_upgrade", []))
+    lines += _rules_copy_lines(r.get("rules_copy"), replace_asked=replace_asked)
     fit = r.get("skill_listing")
     if fit:
         lines.append("  " + _fit_summary(fit))
@@ -645,6 +666,39 @@ def _install_summary(r: dict, verb: str, profile: str) -> str:
     if _hook_failed(r["hooks"]):
         return "\n".join(lines + ["Next: fix the error above, then run `bossku hooks install`."])
     return "\n".join(lines + ["Next: cd your-project && bossku init ." if verb == "installed" else "Next: bossku doctor"])
+
+
+def _rules_copy_lines(rc: dict | None, *, replace_asked: bool = False) -> list[str]:
+    rc = rc or {}
+    replace_asked = replace_asked or rc.get("replace_asked", False)
+    if replace_asked and not rc.get("source_ok"):
+        return ["  Rules copy not replaced: the Bossku AGENTS.md could not be used as the source."]
+    lines = []
+    if rc.get("refreshed"):
+        lines.append(f"  Rules copy refreshed in: {', '.join(rc['refreshed'])}")
+    if rc.get("adopted"):
+        lines.append(f"  Rules copy is now kept current in: {', '.join(rc['adopted'])}")
+    for item in rc.get("replaced", []):
+        lines.append(f"  Rules copy replaced in {item['path']} (old file kept as {item['backup']}).")
+    for item in rc.get("skipped", []):
+        where, why = item["path"], item["reason"]
+        if why == "edited":
+            lines.append(f"  Rules copy left alone in {where}: it was edited by hand. "
+                         "`bossku update --replace-rules-copy` replaces it and keeps the old file beside it.")
+        elif why == "unmanaged":
+            lines.append(f"  Rules copy left alone in {where}: Bossku did not write it. "
+                         "`bossku update --replace-rules-copy` replaces it and keeps the old file beside it.")
+        elif why == "unreadable":
+            lines.append(f"  Rules copy not checked in {where}: the file could not be read.")
+        elif why == "source":
+            lines.append(f"  Rules copy not touched in {where}: it is the Bossku AGENTS.md itself.")
+        else:
+            lines.append(f"  Rules copy not updated in {where}: the file could not be written.")
+            if item.get("recovery"):
+                lines.append(f"    Original bytes kept in {item['recovery']}.")
+    if replace_asked and not (rc.get("replaced") or rc.get("skipped")):
+        lines.append("  Rules copy: nothing to replace.")
+    return lines
 
 
 def _fit_summary(fit: dict) -> str:

@@ -18,7 +18,7 @@ import re
 from datetime import date
 from pathlib import Path, PurePath
 
-from bossku.paths import user_config_dir
+from bossku.paths import atomic_write_bytes, user_config_dir
 
 # Dependency manifests and lockfiles. Same list as MANIFESTS in hooks/stop-gate.mjs.
 MANIFESTS = frozenset({
@@ -66,7 +66,8 @@ def is_security_relevant(path: str) -> bool:
 
 def _manifests_in(project: Path) -> list[str]:
     try:
-        return sorted(p.name for p in project.iterdir() if p.is_file() and p.name.lower() in MANIFESTS)
+        with os.scandir(project) as entries:
+            return sorted(entry.name for entry in entries if entry.name.lower() in MANIFESTS and entry.is_file())
     except OSError:
         return []
 
@@ -75,22 +76,21 @@ def _daily_due(project: str, home: Path | None, today: str) -> list[str]:
     """The manifests to check when this project has not had its check today; records today so it asks once."""
     if not project:
         return []
-    root = Path(project)
-    files = _manifests_in(root)
-    if not files:
-        return []
+    root = Path(project).resolve()
     stamp = user_config_dir(home) / "security-checks.json"
-    key = str(root.resolve()).lower() if os.name == "nt" else str(root.resolve())
+    key = os.path.normcase(str(root))
     try:
-        seen = json.loads(stamp.read_text(encoding="utf-8")) if stamp.is_file() else {}
+        seen = json.loads(stamp.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         seen = {}
     if not isinstance(seen, dict) or seen.get(key) == today:
         return []
+    files = _manifests_in(root)
+    if not files:
+        return []
     seen[key] = today
     try:
-        stamp.parent.mkdir(parents=True, exist_ok=True)
-        stamp.write_text(json.dumps(seen, indent=2, sort_keys=True), encoding="utf-8")
+        atomic_write_bytes(stamp, json.dumps(seen, indent=2, sort_keys=True).encode("utf-8"))
     except OSError:
         return []   # cannot record it: stay quiet rather than ask on every prompt
     return files

@@ -1,8 +1,10 @@
 import contextlib
 import io
 import json
+import os
 import tempfile
 import unittest
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -11,7 +13,7 @@ from bossku.cli import main
 from bossku.hooks import install_hooks, uninstall_hooks
 from bossku.install import AUTO_MEMORY_BLOCK
 from bossku.init_project import init_project
-from bossku.memory import memory_directory, remember
+from bossku.memory import memory_directory, remember, save_user_config
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -71,6 +73,33 @@ class MemoryBriefTests(unittest.TestCase):
             json.dumps({"memory_storage": "obsidian", "obsidian_vault": str(Path(self.tmp.name) / "missing")}), encoding="utf-8")
         self.assertEqual(memory_brief(self.project, home=self.home), "")
 
+    def test_bad_notes_are_reported_individually(self):
+        folder = memory_directory(self.project, home=self.home)
+        (folder / "decisions.md").write_bytes(b"\xff")
+        (folder / "plans.md").unlink()
+        (folder / "plans.md").mkdir()
+        remember(self.project, "learning", "The remaining notes still load.", home=self.home)
+        brief = memory_brief(self.project, home=self.home)
+        for name in ("decisions.md", "plans.md"):
+            self.assertEqual(sum(name in line for line in brief.splitlines()), 1)
+        self.assertIn("The remaining notes still load.", brief)
+
+    def test_claude_index_is_read_from_the_project_vault_in_both_storage_modes(self):
+        vault = Path(self.tmp.name) / "vault"
+        index = vault / "BosskuAI" / self.project.name / "claude-memory" / "MEMORY.md"
+        index.parent.mkdir(parents=True)
+        index.write_text("# Memory\n- [Build notes](build.md) — Run the local build.\n"
+                         + "- Other entry " + "word " * 120 + "\n", encoding="utf-8")
+        for mode in ("repo", "obsidian"):
+            with self.subTest(mode=mode):
+                save_user_config({"memory_storage": mode, "obsidian_vault": str(vault),
+                                  "memory_project_roots": [str(self.project)]}, self.home)
+                result = memory_brief(self.project, home=self.home)
+                self.assertIn("Run the local build.", result)
+                self.assertNotIn("# Memory", result)
+                self.assertEqual(sum("Other entry" in line for line in result.splitlines()), 1)
+                self.assertLess(len(result), 850)
+
     def test_session_hook_output_has_the_shape_claude_code_expects(self):
         remember(self.project, "plan", "Ship the importer next.", home=self.home)
         out = session_output(json.dumps({"cwd": str(self.project)}), home=self.home)
@@ -102,7 +131,7 @@ class MemoryBriefTests(unittest.TestCase):
         self.assertNotIn("SessionStart", settings["hooks"])
 
 
-HANDOFF = """# Handoff - 2026-11-17 - Claude Code
+HANDOFF = f"""# Handoff - {date.today()} - Claude Code
 
 - **Goal:** Move the importer to the queue.
 - **Done:** Queue worker written, tests green.
@@ -131,6 +160,24 @@ class HandoffBlockTests(unittest.TestCase):
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def test_stale_handoff_uses_newest_heading_even_when_the_file_was_rewritten(self):
+        newest = date.today() - timedelta(days=15)
+        older = newest - timedelta(days=3)
+        self.handoff.write_text(f"# Handoff {newest}\nSome detail\n## {older}\nOlder detail\n", encoding="utf-8")
+        result = memory_brief(self.project, home=self.home)
+        self.assertIn(f"stale handoff from {newest}, check before using", result)
+        self.assertNotIn("Some detail", result)
+
+    def test_undated_handoff_uses_mtime_and_keeps_day_fourteen(self):
+        self.handoff.write_text("# Handoff\nCurrent work\n", encoding="utf-8")
+        for age in (14, 15):
+            day = date.today() - timedelta(days=age)
+            seconds = datetime.combine(day, datetime.min.time()).timestamp()
+            os.utime(self.handoff, (seconds, seconds))
+            result = memory_brief(self.project, home=self.home)
+            self.assertEqual("Current work" in result, age == 14)
+            self.assertEqual(f"stale handoff from {day}, check before using" in result, age == 15)
 
     def test_the_next_steps_and_for_next_model_survive(self):
         self.handoff.write_text(HANDOFF, encoding="utf-8")

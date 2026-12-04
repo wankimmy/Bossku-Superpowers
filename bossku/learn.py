@@ -9,6 +9,7 @@ the user asking. Ideas ported from tigerless-labs/autoharness (MIT); see docs/th
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -19,7 +20,7 @@ from pathlib import Path
 
 from bossku.filelock import locked
 from bossku.memory import memory_directory
-from bossku.paths import user_config_dir
+from bossku.paths import ensure_inside, project_memory_dir, user_config_dir
 from bossku.redact import COMMAND_PATTERNS, NOTE_COMMAND_PATTERNS, redact, redact_command
 
 STORE = "skills"
@@ -121,14 +122,23 @@ def _is_learned(path: Path) -> bool:
 
 def list_learned(project: Path, *, home: Path | None = None) -> list[dict]:
     store = store_dir(project, home=home)
+    folder = store.parent
+    if folder == project_memory_dir(project):
+        ensure_inside(folder, project.resolve())
+    ensure_inside(store, folder)
     if not store.is_dir():
         return []
     rows = []
     for child in sorted(store.iterdir()):
-        skill = child / "SKILL.md"
-        if child.name.startswith(".") or not skill.is_file() or not _is_learned(skill):
+        if child.name.startswith("."):
             continue
-        meta = parse_frontmatter(skill.read_text(encoding="utf-8"))
+        skill = child / "SKILL.md"
+        try:
+            meta = parse_frontmatter(ensure_inside(skill, store).read_text(encoding="utf-8"))
+        except (OSError, ValueError, RuntimeError):
+            continue
+        if meta.get("learned") != "true":
+            continue
         rows.append({"name": child.name, "description": meta.get("description", ""),
                      "category": meta.get("category", "general"), "path": str(skill)})
     return rows
@@ -523,36 +533,59 @@ def _every_n() -> int:
         return EVERY_N
 
 
-def _count_tool_calls(path: str) -> tuple[int, int]:
-    """(tool calls, the count at the last call that saved a lesson) in a Claude Code transcript. Read as raw bytes in
-    1 MiB blocks (no JSON parse, any size), one line at a time: a call never spans lines, so each block is cut after
-    its last newline and the rest carried to the next. A line only counts as learning when it brings a new call."""
-    count, last_learn, seen, carry = 0, 0, set(), b""
+def _checkpoint_hash(fh, offset: int) -> str:
+    """Check a small boundary sample so a truncated and regrown transcript restarts its count."""
+    start = max(0, offset - 256)
+    fh.seek(start)
+    return hashlib.blake2s(fh.read(offset - start)).hexdigest()
 
-    def scan(lines: bytes) -> None:
+
+def _count_tool_calls(path: str, checkpoint: dict) -> tuple[int, int, dict, bool]:
+    """Read complete JSONL lines after the last checkpoint and count each tool ID once."""
+    count, last_learn, seen = 0, 0, set()
+
+    def scan(line: bytes) -> None:
         nonlocal count, last_learn
-        for line in lines.split(b"\n"):
-            new = 0
-            for call_id in _TOOL_USE.findall(line):
-                if not call_id:
-                    new += 1
-                elif call_id not in seen:
+        new = 0
+        for call_id in _TOOL_USE.findall(line):
+            if not call_id or call_id not in seen:
+                new += 1
+                if call_id:
                     seen.add(call_id)
-                    new += 1
-            count += new
-            if new and _LEARN_CALL.search(line):
-                last_learn = count
+        count += new
+        if new and _LEARN_CALL.search(line):
+            last_learn = count
 
     with open(path, "rb") as fh:
-        while True:
-            block = fh.read(1 << 20)
-            data = carry + block
-            if not block:
-                scan(data)
-                return count, last_learn
-            cut = data.rfind(b"\n") + 1
-            scan(data[:cut])
-            carry = data[cut:]
+        st = os.fstat(fh.fileno())
+        identity = [st.st_dev, st.st_ino]
+        offset = checkpoint.get("offset")
+        matches = checkpoint.get("file") == identity and checkpoint.get("path") == path
+        valid = (matches and type(offset) is int and 0 <= offset <= st.st_size
+                 and _checkpoint_hash(fh, offset) == checkpoint.get("boundary"))
+        if valid and offset == st.st_size:
+            return checkpoint["count"], checkpoint["last_learn"], checkpoint, False
+        if valid:
+            count, last_learn = checkpoint["count"], checkpoint["last_learn"]
+            seen = {key.encode("utf-8", "surrogateescape") for key in checkpoint["ids"]}
+        else:
+            offset = 0
+        fh.seek(offset)
+        end = offset
+        partial = b""
+        for line in fh:
+            if not line.endswith(b"\n"):
+                partial = line
+                break
+            scan(line)
+            end += len(line)
+        if end != offset or not valid:
+            checkpoint = {"file": identity, "path": path, "offset": end,
+                          "boundary": _checkpoint_hash(fh, end), "count": count, "last_learn": last_learn,
+                          "ids": [key.decode("utf-8", "surrogateescape") for key in sorted(seen)]}
+        if partial:
+            scan(partial)   # Preserve the old count, but re-read this line once a writer completes it.
+        return count, last_learn, checkpoint, not valid
 
 
 def _load_gate_state(home: Path | None) -> dict:
@@ -565,12 +598,35 @@ def _load_gate_state(home: Path | None) -> dict:
     return data
 
 
-def _save_gate_state(state: dict, home: Path | None) -> None:
+def _checkpoint_path(directory: Path, session: str) -> Path:
+    key = hashlib.sha256(session.encode("utf-8", "surrogatepass")).hexdigest()
+    return directory / f"learn-cursor-{key}.json"
+
+
+def _load_checkpoint(path: Path) -> dict:
+    try:
+        checkpoint = json.loads(path.read_text(encoding="utf-8"))
+        if (isinstance(checkpoint.get("count"), int) and isinstance(checkpoint.get("last_learn"), int)
+                and isinstance(checkpoint.get("ids"), list) and all(isinstance(key, str) for key in checkpoint["ids"])):
+            return checkpoint
+    except (OSError, ValueError, AttributeError):
+        pass
+    return {}
+
+
+def _save_gate_state(state: dict, directory: Path) -> None:
     sessions = state["sessions"]
+    drop = []
     if len(sessions) > GATE_KEEP:   # drop the oldest
-        for key in sorted(sessions, key=lambda k: str(sessions[k].get("at", "")))[: len(sessions) - GATE_KEEP]:
+        drop = sorted(sessions, key=lambda k: str(sessions[k].get("at", "")))[: len(sessions) - GATE_KEEP]
+        for key in drop:
             del sessions[key]
-    _write_atomic(user_config_dir(home) / GATE_STATE, json.dumps(state))
+    _write_atomic(directory / GATE_STATE, json.dumps(state))
+    for key in drop:
+        try:
+            _checkpoint_path(directory, key).unlink(missing_ok=True)
+        except OSError:
+            pass   # an old cursor is only a cache
 
 
 def learn_gate_output(payload_text: str, *, home: Path | None = None) -> dict:
@@ -586,16 +642,30 @@ def learn_gate_output(payload_text: str, *, home: Path | None = None) -> dict:
         path, session = payload.get("transcript_path"), payload.get("session_id")
         if not isinstance(path, str) or not path or not isinstance(session, str) or not session:
             return {}
-        calls, last_learn = _count_tool_calls(path)
-        state = _load_gate_state(home)
-        seen = state["sessions"].get(session) or {}
-        since = calls - max(int(seen.get("calls", 0)), last_learn)
-        if since < _every_n():
-            return {}
-        passes = int(state.get("passes", 0)) + 1
-        state["passes"] = passes
-        state["sessions"][session] = {"calls": calls, "at": _now().strftime("%Y-%m-%dT%H:%M:%SZ")}
-        _save_gate_state(state, home)
+        directory = user_config_dir(home)
+        directory.mkdir(parents=True, exist_ok=True)
+        with locked(directory / (GATE_STATE + ".lock")):
+            state = _load_gate_state(home)
+            seen = state["sessions"].get(session)
+            cursor = _checkpoint_path(directory, session)
+            previous = _load_checkpoint(cursor)
+            calls, last_learn, checkpoint, reset = _count_tool_calls(path, previous)
+            asked_at = 0 if not seen or (previous and reset) else int(seen.get("calls", 0))
+            since = calls - max(asked_at, last_learn)
+            ask = since >= _every_n()
+            if ask or not seen or (previous and reset):
+                state["sessions"][session] = {"calls": calls if ask else asked_at, "at": _now().isoformat()}
+                if ask:
+                    state["passes"] = int(state.get("passes", 0)) + 1
+                _save_gate_state(state, directory)
+            if checkpoint is not previous:
+                try:
+                    _write_atomic(cursor, json.dumps(checkpoint))
+                except OSError:
+                    pass   # the count can be rebuilt if the cache was unavailable
+            if not ask:
+                return {}
+            passes = state["passes"]
     except Exception:  # noqa: BLE001 - a reminder is a convenience: whatever goes wrong, let the agent finish
         return {}
     reason = CONSOLIDATE_REASON if passes % CONSOLIDATE_EVERY == 0 else LEARN_REASON.format(n=since)

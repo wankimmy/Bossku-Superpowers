@@ -1,14 +1,14 @@
 """Keep everything an agent learns in one tidy place: the Obsidian vault.
 
-`sync` mirrors what lives elsewhere into <vault>/BosskuAI/ without ever touching the originals:
+`sync` mirrors what lives elsewhere into <vault>/<vault_folder>/ without ever touching the originals:
   - Claude Code's own auto-memory for the project (and its sub-repos and worktrees),
   - the rules files that steer the agents (global CLAUDE.md, a project's CLAUDE.md and AGENTS.md, .claude/rules),
   - notes in legacy .bossku/memory folders,
 and writes an Index.md that links it all. `tidy` plans (and with apply=True performs) a clean-up of the folders that
 earlier versions scattered. Nothing is ever deleted: notes are merged or moved to _archive (a name already taken gets a
-number), and a zip of the whole BosskuAI folder is taken first. The only thing removed is a folder with no file anywhere
-inside it. A folder is only ever treated as part of a project when its name is exactly the name of a folder inside that
-project's configured root; everything else is left where it is.
+number), and a zip of the vault memory folder is taken first. Empty folders are removed only in the legacy BosskuAI base.
+A folder is only merged as a sub-repo when its name matches a folder inside the configured project root. Shared bases
+also require a claim or a configured namespace match and memory-only contents for automatic cleanup.
 """
 
 from __future__ import annotations
@@ -19,16 +19,20 @@ import os
 import re
 import shutil
 import stat
+import sys
 import time
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-from bossku.memory import INBOX, KIND_TO_FILE, _claims, auto_namespace, load_user_config, memory_project_root
-from bossku.paths import user_config_dir, vault_export_dir
+from bossku.memory import (
+    INBOX, NOTE_TEMPLATES, _claims, load_user_config, memory_project_root, project_namespace,
+)
+from bossku.paths import ensure_inside, user_config_dir, vault_base_dir, vault_export_dir, vault_folder_name
 from bossku.redact import redact
 
-NOTE_FILES = tuple(KIND_TO_FILE.values()) + ("handoff.md",)
+NOTE_FILES = tuple(NOTE_TEMPLATES)
+READABLE_NOTES = (*NOTE_FILES, "project.md")  # recognize older notes during tidy and sync
 THROTTLE_SECONDS = 60
 ARCHIVE = "_archive"
 GLOBAL_RULES = "_global-rules"          # copies of the rules every agent reads, for all projects
@@ -45,7 +49,7 @@ GLOBAL_RULE_FILES = (((".claude", "CLAUDE.md"), "claude-code-CLAUDE.md"),
                      ((".codex", "AGENTS.md"), "codex-AGENTS.md"),
                      ((".config", "opencode", "AGENTS.md"), "opencode-AGENTS.md"))
 FILE_RENAMES = {"claude-CLAUDE.md": "claude-code-CLAUDE.md"}
-# old name -> new name, applied by tidy: (path relative to BosskuAI, or to a project folder when it starts with "*/")
+# old name -> new name, applied by tidy: (path relative to the vault memory folder, or to a project with "*/")
 OLD_LAYOUT = (
     ("_inbox", INBOX),
     ("_unsorted", INBOX),
@@ -70,22 +74,25 @@ def _slug(path: Path | str) -> str:
 
 def base_dir(cfg: dict) -> Path | None:
     vault = cfg.get("obsidian_vault")
-    if not vault or not Path(vault).is_dir():
+    if not vault:
         return None
-    return Path(vault) / "BosskuAI"
+    path = Path(vault)
+    base = vault_base_dir(path, cfg)
+    return base if path.is_dir() else None
 
 
 def _namespace(cfg: dict, root: Path, base: Path, home: Path | None = None) -> str:
     """The vault folder name for a project root: the same name `bossku remember` writes to."""
-    names = cfg.get("memory_project_namespaces") or {}
-    chosen = next((n.strip() for r, n in names.items()
-                   if isinstance(n, str) and n.strip() and Path(r).resolve() == root.resolve()), None)
-    return vault_export_dir(base.parent, chosen or auto_namespace(root.resolve(), cfg, base.parent, home=home)).name
+    name = project_namespace(root, cfg, base.parent, home=home)
+    return vault_export_dir(base.parent, name, cfg).name
 
 
 def _read(path: Path) -> str:
     """Read a text file whatever editor wrote it: UTF-8 (with or without BOM), UTF-16 with BOM, or Windows-1252."""
-    raw = path.read_bytes()
+    return _decode_text(path.read_bytes())
+
+
+def _decode_text(raw: bytes) -> str:
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
         return raw.decode("utf-16", errors="replace").replace("\r\n", "\n")
     try:
@@ -202,16 +209,19 @@ def sync(project: Path, *, home: Path | None = None, force: bool = False) -> dic
     before = json.dumps(state, sort_keys=True)
     now = time.time()
     root = memory_project_root(project, home=home)
-    throttle = f"_last_run:{root}"
+    ns = _namespace(cfg, root, base, home)
+    throttle = f"_last_run:{base / ns}:{root}"
     if not force and now - state.get(throttle, 0) < THROTTLE_SECONDS:
         return {"status": "throttled"}
-    ns = _namespace(cfg, root, base, home)
     if ns == INBOX:      # not a project: nothing of it is mirrored, so no folder is made for it
         return {"status": "skipped", "reason": "not a project (no git repo, not in memory_project_roots)"}
     changed: list[str] = []
 
     def mirror(src: Path, dest: Path, label: str) -> None:
-        if src.is_file() and _mirror(src, dest, state, label):
+        if not src.is_file():
+            return
+        ensure_inside(dest, base)
+        if _mirror(src, dest, state, label):
             changed.append(str(dest.relative_to(base)))
 
     home_dir = home or Path.home()
@@ -230,7 +240,7 @@ def sync(project: Path, *, home: Path | None = None, force: bool = False) -> dic
             mirror(rule, base / ns / AGENT_RULES / "claude-rules" / rule.name, "project rules")
     legacy = root / ".bossku" / "memory"
     if legacy.is_dir():
-        for name in NOTE_FILES:
+        for name in READABLE_NOTES:
             mirror(legacy / name, base / ns / "imported" / "repo-memory" / name, "legacy .bossku/memory")
     if write_index(base):
         changed.append("Index.md")
@@ -241,7 +251,11 @@ def sync(project: Path, *, home: Path | None = None, force: bool = False) -> dic
 
 
 NOTE_ABOUT = {
-    "project.md": "what the project is: stack, setup, facts",
+    "README.md": "project overview",
+    "stack.md": "tools and exact versions",
+    "features.md": "supported features",
+    "architecture.md": "components and connections",
+    "sop.md": "operating procedures",
     "decisions.md": "choices made and why",
     "plans.md": "work planned for later",
     "learnings.md": "lessons and gotchas",
@@ -249,7 +263,8 @@ NOTE_ABOUT = {
 }
 GUIDE = """# Start here: BosskuAI memory
 
-What your agents remembered, one folder per project. This page is rewritten automatically.
+Project memory lives in `<vault>/<vault_folder>/<project>/`, alongside your own notes.
+New installs with a vault use Obsidian storage by default. This page is rewritten automatically.
 
 ## What is where
 
@@ -263,7 +278,7 @@ What your agents remembered, one folder per project. This page is rewritten auto
 | `_global-rules/` | copies of the rules every agent reads, for all projects |
 | `_archive/` | old copies kept for safety; agents never read them |
 
-Every notes folder uses the same files: `project.md` (what the project is), `decisions.md` (choices and why), `plans.md` (work for later), `learnings.md` (lessons and gotchas) and `handoff.md` (unfinished work). Newest entries are at the bottom.
+Each project has `README.md` (overview), `stack.md` (exact versions), `features.md`, `architecture.md`, `sop.md`, `decisions.md` (choices and why), `plans.md` (work for later), `learnings.md` (lessons and gotchas) and `handoff.md` (unfinished work). Newest entries are at the bottom.
 """
 ARCHIVE_ABOUT = {
     EDIT_CONFLICTS: "your vault edit, kept when the original changed underneath it",
@@ -278,13 +293,7 @@ def _link(base: Path, p: Path, label: str) -> str:
     return f"[[{p.relative_to(base).with_suffix('').as_posix()}|{label}]]"
 
 
-OTHER_ABOUT = {
-    "project.md": "facts and reviews",
-    "decisions.md": "choices made and why",
-    "plans.md": "work planned for later",
-    "learnings.md": "lessons and gotchas",
-    "handoff.md": "unfinished work to pick up next",
-}
+OTHER_ABOUT = {**NOTE_ABOUT, "README.md": "facts and reviews"}
 RULE_LABELS = {
     "claude-code-CLAUDE.md": "Claude Code: CLAUDE.md",
     "codex-AGENTS.md": "Codex: AGENTS.md",
@@ -301,6 +310,19 @@ def write_index(base: Path) -> bool:
     """The vault's start page: what each folder is for, then every project with links. True when it changed."""
     if not base.is_dir():
         return False
+    target = base / "Index.md"
+
+    def skip_index() -> bool:
+        print(f"Skipped {target}: the existing index is user-managed.", file=sys.stderr)
+        return False
+
+    def generated(current: str) -> bool:
+        header, closing, _ = (current[4:] + "\n").partition("\n---\n")
+        return current.startswith("---\n") and bool(closing) and "generated: true" in header.splitlines()
+
+    if target.is_symlink() or (target.exists() and not target.is_file()):
+        return skip_index()
+    ensure_inside(target, base)
     sections = [GUIDE.rstrip()]
     for folder in sorted((p for p in base.iterdir() if p.is_dir() and not p.name.startswith(("_", "."))),
                          key=lambda p: p.name.lower()):
@@ -343,10 +365,33 @@ def write_index(base: Path) -> bool:
     if kept:
         sections.append("## Archive (old copies, safe to ignore)\n\n" + "\n".join(kept))
     text = "---\ngenerated: true\n---\n\n" + "\n\n".join(sections) + "\n"
-    target = base / "Index.md"
-    if target.is_file() and _read(target) == text:
+    data = text.encode("utf-8")
+    try:
+        with target.open("xb") as stream:
+            stream.write(data)
+        return True
+    except FileExistsError:
+        if target.is_symlink() or not target.is_file():
+            return skip_index()
+    current = _read(target)
+    if not generated(current):
+        return skip_index()
+    if current == text:
         return False
-    target.write_text(text, encoding="utf-8")
+    # Check ownership and write through the same handle. A replacement made while
+    # the index was being built must pass the marker check before it is changed.
+    with target.open("r+b") as stream:
+        ensure_inside(target, base)
+        if os.fstat(stream.fileno()).st_nlink > 1:
+            return skip_index()
+        current = _decode_text(stream.read())
+        if not generated(current):
+            return skip_index()
+        if current == text:
+            return False
+        stream.seek(0)
+        stream.write(data)
+        stream.truncate()
     return True
 
 
@@ -354,6 +399,13 @@ def write_index(base: Path) -> bool:
 
 def _files(folder: Path) -> list[Path]:
     return [p for p in folder.rglob("*") if p.is_file()]
+
+
+def _memory_files_only(folder: Path, files: list[Path]) -> bool:
+    return all(not file.is_symlink() and (
+        (file.parent == folder and file.name in READABLE_NOTES)
+        or file.relative_to(folder).parts[0] in {AGENT_RULES, CLAUDE_MEMORY}
+    ) for file in files)
 
 
 def _split(text: str) -> tuple[str, str, list[str]]:
@@ -394,7 +446,7 @@ def merge_notes(existing: str, incoming: str) -> str:
 
 
 def _folder_moves(cfg: dict, base: Path) -> dict[str, Path]:
-    """`vault_folder_moves` from the config: {"folder name": "where it goes, relative to BosskuAI"}. Bad entries are ignored."""
+    """`vault_folder_moves` maps folder names to paths under the vault memory folder. Bad entries are ignored."""
     moves = {}
     for name, where in (cfg.get("vault_folder_moves") or {}).items():
         if not isinstance(name, str) or not isinstance(where, str) or not where.strip():
@@ -440,7 +492,7 @@ def _layout_steps(base: Path) -> list[dict]:
         if not os.path.isdir(src_dir):    # not src_dir.is_dir(): before Python 3.14 it raises inside a folder you cannot enter
             continue
         for f in sorted(_files(src_dir)):
-            if dest_dir.name == INBOX and f.name in NOTE_FILES and (dest_dir / f.name).is_file():
+            if dest_dir.name == INBOX and f.name in READABLE_NOTES and (dest_dir / f.name).is_file():
                 steps.append({"action": "merge", "source": str(f), "target": str(dest_dir / f.name), "why": why})
                 continue
             rel = f.relative_to(src_dir)
@@ -449,7 +501,7 @@ def _layout_steps(base: Path) -> list[dict]:
                 steps.append({"action": "move", "source": str(f), "target": str(dest), "why": why})
             elif _same_file(f, dest):
                 steps.append({"action": "drop-duplicate", "source": str(f), "target": str(dest), "why": "the same file is already there"})
-            elif f.name in NOTE_FILES:
+            elif f.name in READABLE_NOTES:
                 steps.append({"action": "merge", "source": str(f), "target": str(dest), "why": why})
             else:
                 steps.append({"action": "archive", "source": str(f),
@@ -463,6 +515,7 @@ def plan_tidy(*, home: Path | None = None) -> list[dict]:
     base = base_dir(cfg)
     if base is None or not base.is_dir():
         return []
+    shared = vault_folder_name(cfg) != "BosskuAI"
     roots = [Path(r).resolve() for r in cfg.get("memory_project_roots") or []]
     namespaces = {root: _namespace(cfg, root, base, home) for root in roots}
     protected = {ns.lower() for ns in namespaces.values()}
@@ -474,25 +527,39 @@ def plan_tidy(*, home: Path | None = None) -> list[dict]:
                 if child.is_dir() and not child.name.startswith("."):
                     owners.setdefault(child.name.lower(), set()).add(namespaces[root])
     moves = _folder_moves(cfg, base)
-    plan: list[dict] = _layout_steps(base)
+    claimed: set[Path] = set()
+    resolved_base = base.resolve()
+    if shared:
+        claimed.update(Path(claim["memory_dir"]) for claim in _claims(home))
+        configured = cfg.get("memory_project_namespaces", {})
+        if isinstance(configured, dict):
+            claimed.update(resolved_base / _namespace(cfg, Path(root).resolve(), base, home) for root in configured)
+        claimed.update(resolved_base / ns for ns in namespaces.values())
+    plan: list[dict] = [] if shared else _layout_steps(base)
     for folder in sorted(p for p in base.iterdir() if p.is_dir() and not p.name.startswith(("_", "."))):
         files = _files(folder)
+        low = folder.name.lower()
         if not files:
-            plan.append({"action": "remove-empty-folder", "source": str(folder), "target": "", "why": "no file inside it"})
+            if not shared:
+                plan.append({"action": "remove-empty-folder", "source": str(folder), "target": "", "why": "no file inside it"})
             continue
+        if shared and low not in moves:
+            if resolved_base / folder.name not in claimed or folder.resolve() != resolved_base / folder.name:
+                continue
+            if not _memory_files_only(folder, files):
+                continue
         conflicts = [f for f in files if CONFLICT.search(f.name)]
         for f in conflicts:
             plan.append({"action": "archive", "source": str(f), "target": str(base / ARCHIVE / EDIT_CONFLICTS / folder.name / f.name),
                          "why": "backup the old export made when the vault copy had been edited"})
         real = [f for f in files if f not in conflicts]
-        low = folder.name.lower()
         if not real:
             continue
         if low in moves:                      # you said where this folder belongs
             rel = moves[low]
             kept_apart = rel.parts[0].startswith("_")
             for f in real:
-                merges = f.name in NOTE_FILES and not kept_apart
+                merges = f.name in READABLE_NOTES and not kept_apart
                 plan.append({"action": "merge" if merges else "move", "source": str(f),
                              "target": str(base / rel / (f.name if merges else f.relative_to(folder))),
                              "why": f"listed in vault_folder_moves in your config: {rel.as_posix()}"})
@@ -503,7 +570,7 @@ def plan_tidy(*, home: Path | None = None) -> list[dict]:
         if len(parents) == 1:
             parent = next(iter(parents))
             for f in real:
-                if f.name in NOTE_FILES:
+                if f.name in READABLE_NOTES:
                     plan.append({"action": "merge", "source": str(f), "target": str(base / parent / "repos" / folder.name / f.name),
                                  "why": f"belongs to {parent} (a folder inside its project root)"})
                 else:
@@ -512,7 +579,7 @@ def plan_tidy(*, home: Path | None = None) -> list[dict]:
         elif (home_ns := _new_home(folder, base, cfg, home)) or re.fullmatch(r"g-p-[0-9a-f]{20,}", folder.name):
             dest, why = home_ns or (INBOX, "a generated project name, not a project")
             for f in real:
-                if f.name in NOTE_FILES and f.parent == folder:
+                if f.name in READABLE_NOTES and f.parent == folder:
                     plan.append({"action": "merge", "source": str(f), "target": str(base / dest / f.name), "why": why})
                 else:            # mirrored rules and other copies: regenerated by sync, so the old copy is archived
                     plan.append({"action": "archive", "source": str(f),
@@ -527,7 +594,7 @@ def plan_tidy(*, home: Path | None = None) -> list[dict]:
             continue
         for sub in [root, *[c for c in root.iterdir() if c.is_dir()]]:
             memory = sub / ".bossku" / "memory"
-            for name in NOTE_FILES:
+            for name in READABLE_NOTES:
                 src = memory / name
                 target = base / namespaces[root] / "repos" / (sub.name if sub != root else "_root") / name
                 if src.is_file() and src.stat().st_size > 0 and not _already_in(src, target):
@@ -538,13 +605,14 @@ def plan_tidy(*, home: Path | None = None) -> list[dict]:
 
 def _new_home(folder: Path, base: Path, cfg: dict, home: Path | None) -> tuple[str, str] | None:
     """(vault folder, why) when this folder was made by an older version for a root that now saves somewhere else."""
+    memory_dir = base.resolve() / folder.name
     for claim in _claims(home):
         root = Path(claim["project_root"])
-        if Path(claim["memory_dir"]).name.lower() != folder.name.lower() or not root.is_dir():
+        if Path(claim["memory_dir"]) != memory_dir or not root.is_dir():
             continue
-        ns = auto_namespace(root, cfg, base.parent, home=home)
+        ns = _namespace(cfg, root, base, home)
         if ns.lower() != folder.name.lower():
-            why = "not a project (no git repo, not in memory_project_roots)" if ns == INBOX else f"same git repo as {ns}"
+            why = "not a project (no git repo, not in memory_project_roots)" if ns == INBOX else f"project now uses {ns}"
             return ns, why
     return None
 
@@ -589,6 +657,10 @@ def _apply_step(step: dict, base: Path) -> str | None:
     """Carry out one planned step. Returns the action that was performed, or None when there was nothing to do."""
     src, dest = Path(step["source"]), Path(step["target"]) if step["target"] else None
     action = step["action"]
+    if action != "import":
+        ensure_inside(src, base)
+    if dest is not None:
+        ensure_inside(dest, base)
     if action == "remove-empty-folder":
         if src.is_dir() and not _files(src):
             _remove_empty_folder(src)
@@ -621,7 +693,12 @@ def apply_tidy(plan: list[dict], *, home: Path | None = None) -> dict:
     base = base_dir(cfg)
     if base is None or not base.is_dir():
         return {"status": "skipped"}
+    shared = vault_folder_name(cfg) != "BosskuAI"
     zip_path = backup(base, home)
+    if shared:
+        # A shared folder may have gained personal files since the plan was made.
+        current = {frozenset(step.items()) for step in plan_tidy(home=home)}
+        plan = [step for step in plan if frozenset(step.items()) in current]
     done = {"merge": 0, "move": 0, "archive": 0, "import": 0, "drop-duplicate": 0, "remove-empty-folder": 0}
     failed: list[dict] = []
     for step in plan:
@@ -632,17 +709,18 @@ def apply_tidy(plan: list[dict], *, home: Path | None = None) -> dict:
             continue
         if action:
             done[action] += 1
-    folders = (p for p in base.rglob("*") if p.is_dir() and not any(s.startswith(".") for s in p.relative_to(base).parts))
-    for folder in sorted(folders, key=lambda p: len(p.parts), reverse=True):     # deepest first, so parents empty out
-        if not any(folder.iterdir()):
-            try:
-                _rmdir(folder)
-                done["remove-empty-folder"] += 1
-            except OSError as error:
-                failed.append({"step": "remove-empty-folder", "source": str(folder), "error": str(error)})
+    if not shared:
+        folders = (p for p in base.rglob("*") if p.is_dir() and not any(s.startswith(".") for s in p.relative_to(base).parts))
+        for folder in sorted(folders, key=lambda p: len(p.parts), reverse=True):     # deepest first, so parents empty out
+            if not any(folder.iterdir()):
+                try:
+                    _rmdir(folder)
+                    done["remove-empty-folder"] += 1
+                except OSError as error:
+                    failed.append({"step": "remove-empty-folder", "source": str(folder), "error": str(error)})
     try:
         write_index(base)
-    except OSError as error:
+    except (OSError, ValueError) as error:
         failed.append({"step": "index", "source": str(base / "Index.md"), "error": str(error)})
     result = {"status": "ok" if not failed else "partial", "backup": str(zip_path), "done": done}
     if failed:

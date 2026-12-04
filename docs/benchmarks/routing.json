@@ -1,21 +1,21 @@
 {
   "schema_version": 1,
   "source": {
-    "git_revision": "47a1d61a8d1b7553b90c8acf95b50a8d76f1888e",
-    "working_tree_modified": false,
-    "routing_inputs_sha256": "064b26248e78ea1785c1c9e4891d86183b25870865ce0a352011f5315da20b15",
+    "git_revision": null,
+    "working_tree_modified": null,
+    "routing_inputs_sha256": "cb03937afad13ff90eaf329c3bc6d4692fb8304c186cb086b981953d4c2ffafd",
     "input_files_sha256": {
       "scripts/benchmark_routing.py": "178cf9011baaea17cbed4860e60bb90b5ca9048b8d3f53ea262c366da2422b36",
-      "bossku/index.py": "25cc3bbd97ea27976e69cbf4b27e8826329fd25bb6933f5d8c099d19bcecc070",
-      "bossku/skills.py": "0e1b9d9d9f1a3efef2f6d8b57b8f9698ac059784877c902b2264ff0f93750731",
-      "bossku/paths.py": "cc5d0534e7049ff1fc7cc856f45afea4b1021a34b631cc1196c1f9fbd8498511",
-      "tests/test_routing.py": "1df0fcadfcc1ef3f42c027882c110f8fbf80f705caf0d4b53ae1f77f95df212b",
+      "bossku/index.py": "c91b2b094f60aa468dbc3c9d38568edbc71ae63e5073cf70c77ea400a39b8dae",
+      "bossku/skills.py": "1572a056cf2eeac957e61e64b5229e76dc758994a4d35d7d29ee96e1ad077998",
+      "bossku/paths.py": "10678748b23e9b0c4a99a4ecfdf7a3a204d06fca7aff891589b65257b117651b",
+      "tests/test_routing.py": "5935ff8b3289258db4f9c649fae8b48090121ec4d2774a6f5e13a9b997df8604",
       "skills/aliases.json": "8fdb34e9f281d6569f7376fbec23f27655f950f9110d59384afd74d7a5da5fb8",
-      "skills/vendored.json": "2a368821cf9439edc1b2c28567abb0ca4af535474fa5594286726afb24ddd461"
+      "skills/vendored.json": "f343389a42c1a965fa20806503390dc5183b8c14152e20f5f44123335887d1b9"
     },
-    "fresh_index_sha256": "db5576475f1c7c633f624aa72e639f068986a44e80de63415cec072441de07be"
+    "fresh_index_sha256": "3cb7854f8723832851f5224884076da5070253d82994823b2268a06e777c0fca"
   },
-  "python_version": "3.12.10",
+  "python_version": "3.12.16",
   "corpus": {
     "kind": "curated regression corpus, not held-out",
     "source": "tests/test_routing.py",
@@ -29,11 +29,12 @@
     "duplicate_policy": "one case per identical prompt, union defensible IDs and source groups"
   },
   "inventory": {
-    "eligible_count": 674,
+    "eligible_count": 680,
     "excluded": [
       "x402"
     ],
     "skill_ids": [
+      "21st-ui",
       "3d-cloth-material",
       "3d-falling-leaves",
       "3d-four-seasons",
@@ -76,6 +77,7 @@
       "architecture-decision-records",
       "ask-sonner",
       "aso",
+      "astryx",
       "atmosphere-background",
       "attribution",
       "audit-ai-design-slop",
@@ -551,6 +553,7 @@
       "dcg",
       "dependency-triage",
       "design-first-ui-prompting",
+      "dev-orchestrator",
       "diagnosing-superpowers",
       "directory-submissions",
       "dispatching-parallel-agents",
@@ -584,6 +587,8 @@
       "graphify",
       "gsap",
       "gsap-scrolltrigger-storytelling",
+      "hairline-adopt",
+      "hairline-create",
       "hallmark",
       "high-contrast-skeuomorphic-clean",
       "horizontal-scroll-scenes",
@@ -695,6 +700,7 @@
       "threejs-towers",
       "threejs-weather",
       "unicorn-studio",
+      "unslop",
       "unsplash-asset-images",
       "using-git-worktrees",
       "using-superpowers",
@@ -725,10 +731,10 @@
     },
     "description_only": {
       "cases": 101,
-      "top1_hits": 45,
-      "top3_hits": 58,
-      "top1_percent": 44.55,
-      "top3_percent": 57.43
+      "top1_hits": 44,
+      "top3_hits": 56,
+      "top1_percent": 43.56,
+      "top3_percent": 55.45
     },
     "automatic_selection": {
       "actionable_route": {
@@ -768,15 +774,15 @@
         "top3": [
           {
             "skill_id": "bosskuai-diagnose-loop",
-            "score": 18.998524
+            "score": 18.998523
           },
           {
             "skill_id": "bosskuai-api-design",
-            "score": 5.694401
+            "score": 5.694507
           },
           {
             "skill_id": "moli-cdp-server",
-            "score": 5.204303
+            "score": 5.204409
           }
         ],
         "top1_hit": true,
@@ -785,20 +791,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-canary-watch",
-          "score": 0.199124
+          "score": 0.199125
         },
         "top3": [
           {
             "skill_id": "bosskuai-canary-watch",
-            "score": 0.199124
+            "score": 0.199125
           },
           {
             "skill_id": "bosskuai-feishu-integration",
-            "score": 0.199124
+            "score": 0.199125
           },
           {
             "skill_id": "bosskuai-wechat-mini-programs",
-            "score": 0.199124
+            "score": 0.199125
           }
         ],
         "top1_hit": false,
@@ -832,20 +838,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-tdd-loop",
-          "score": 16.641
+          "score": 16.629
         },
         "top3": [
           {
             "skill_id": "bosskuai-tdd-loop",
-            "score": 16.640664
+            "score": 16.629371
           },
           {
             "skill_id": "test-driven-development",
-            "score": 9.724078
+            "score": 9.704922
           },
           {
             "skill_id": "churn-prevention",
-            "score": 7.433297
+            "score": 7.438943
           }
         ],
         "top1_hit": true,
@@ -854,20 +860,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-saas-billing-ops",
-          "score": 0.430985
+          "score": 0.431732
         },
         "top3": [
           {
             "skill_id": "bosskuai-saas-billing-ops",
-            "score": 0.430985
+            "score": 0.431732
           },
           {
             "skill_id": "churn-prevention",
-            "score": 0.430985
+            "score": 0.431732
           },
           {
             "skill_id": "imagegen-frontend-mobile",
-            "score": 0.389973
+            "score": 0.390734
           }
         ],
         "top1_hit": false,
@@ -900,20 +906,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-database-engineering",
-          "score": 21.038
+          "score": 21.059
         },
         "top3": [
           {
             "skill_id": "bosskuai-database-engineering",
-            "score": 21.037851
+            "score": 21.059481
           },
           {
             "skill_id": "bosskuai-tenant-isolation-security",
-            "score": 12.083129
+            "score": 12.09317
           },
           {
             "skill_id": "database-migrations",
-            "score": 9.306989
+            "score": 9.328591
           }
         ],
         "top1_hit": true,
@@ -922,20 +928,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-database-engineering",
-          "score": 0.782378
+          "score": 0.785974
         },
         "top3": [
           {
             "skill_id": "bosskuai-database-engineering",
-            "score": 0.782378
+            "score": 0.785974
           },
           {
             "skill_id": "bosskuai-mongodb",
-            "score": 0.503277
+            "score": 0.505385
           },
           {
             "skill_id": "bosskuai-postgres-patterns",
-            "score": 0.503277
+            "score": 0.505385
           }
         ],
         "top1_hit": true,
@@ -972,15 +978,15 @@
         "top3": [
           {
             "skill_id": "bosskuai-cost-optimization",
-            "score": 16.453018
+            "score": 16.453251
           },
           {
             "skill_id": "bosskuai-aws-deployment",
-            "score": 6.756549
+            "score": 6.756872
           },
           {
             "skill_id": "bosskuai-competitor-intelligence",
-            "score": 3.695796
+            "score": 3.695804
           }
         ],
         "top1_hit": true,
@@ -1034,20 +1040,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-docker",
-          "score": 22.27
+          "score": 22.031
         },
         "top3": [
           {
             "skill_id": "bosskuai-docker",
-            "score": 22.269517
+            "score": 22.031374
           },
           {
             "skill_id": "bosskuai-vps-docker-deployment",
-            "score": 12.144225
+            "score": 11.865417
           },
           {
             "skill_id": "bosskuai-compose-multiplatform-patterns",
-            "score": 8.854467
+            "score": 9.005503
           }
         ],
         "top1_hit": true,
@@ -1056,20 +1062,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-docker",
-          "score": 0.583959
+          "score": 0.584638
         },
         "top3": [
           {
             "skill_id": "bosskuai-docker",
-            "score": 0.583959
+            "score": 0.584638
           },
           {
             "skill_id": "bosskuai-vps-docker-deployment",
-            "score": 0.583959
+            "score": 0.584638
           },
           {
             "skill_id": "bosskuai-compose-multiplatform-patterns",
-            "score": 0.455914
+            "score": 0.455215
           }
         ],
         "top1_hit": true,
@@ -1101,20 +1107,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-gsap-animation",
-          "score": 15.442
+          "score": 15.507
         },
         "top3": [
           {
             "skill_id": "bosskuai-gsap-animation",
-            "score": 15.442175
+            "score": 15.506793
           },
           {
             "skill_id": "bosskuai-lenis-smooth-scroll",
-            "score": 11.069174
+            "score": 11.101327
           },
           {
             "skill_id": "gsap",
-            "score": 9.380716
+            "score": 9.389876
           }
         ],
         "top1_hit": true,
@@ -1123,20 +1129,20 @@
       "description_only": {
         "top1": {
           "skill_id": "gsap",
-          "score": 0.756201
+          "score": 0.756187
         },
         "top3": [
           {
             "skill_id": "gsap",
-            "score": 0.756201
+            "score": 0.756187
           },
           {
             "skill_id": "bosskuai-lenis-smooth-scroll",
-            "score": 0.527795
+            "score": 0.527735
           },
           {
             "skill_id": "cinematic-gsap-lenis-motion-system",
-            "score": 0.527795
+            "score": 0.527735
           }
         ],
         "top1_hit": false,
@@ -1178,15 +1184,15 @@
         "top3": [
           {
             "skill_id": "ci-triage",
-            "score": 32.759212
+            "score": 32.759273
           },
           {
             "skill_id": "bosskuai-ci-cd-pipelines",
-            "score": 10.466502
+            "score": 10.46858
           },
           {
             "skill_id": "bosskuai-pr-check",
-            "score": 8.304
+            "score": 8.303407
           }
         ],
         "top1_hit": true,
@@ -1195,20 +1201,20 @@
       "description_only": {
         "top1": {
           "skill_id": "ci-triage",
-          "score": 0.52914
+          "score": 0.529087
         },
         "top3": [
           {
             "skill_id": "ci-triage",
-            "score": 0.52914
+            "score": 0.529087
           },
           {
             "skill_id": "bosskuai-ci-cd-pipelines",
-            "score": 0.420982
+            "score": 0.42113
           },
           {
             "skill_id": "bosskuai-cpp-testing",
-            "score": 0.295898
+            "score": 0.295812
           }
         ],
         "top1_hit": true,
@@ -1240,20 +1246,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-prompt-injection-defense",
-          "score": 26.026
+          "score": 26.018
         },
         "top3": [
           {
             "skill_id": "bosskuai-prompt-injection-defense",
-            "score": 26.026266
+            "score": 26.017576
           },
           {
             "skill_id": "bosskuai-eval-driven-agent-improvement",
-            "score": 10.806733
+            "score": 10.779093
           },
           {
             "skill_id": "bosskuai-llm-trading-agent-security",
-            "score": 9.281173
+            "score": 9.276608
           }
         ],
         "top1_hit": true,
@@ -1262,20 +1268,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-prompt-injection-defense",
-          "score": 0.838849
+          "score": 0.836931
         },
         "top3": [
           {
             "skill_id": "bosskuai-prompt-injection-defense",
-            "score": 0.838849
+            "score": 0.836931
           },
           {
             "skill_id": "bosskuai-llm-trading-agent-security",
-            "score": 0.663876
+            "score": 0.662547
           },
           {
             "skill_id": "bosskuai-context-budget",
-            "score": 0.427419
+            "score": 0.429237
           }
         ],
         "top1_hit": true,
@@ -1307,20 +1313,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-ai-model-selection",
-          "score": 25.322
+          "score": 25.301
         },
         "top3": [
           {
             "skill_id": "bosskuai-ai-model-selection",
-            "score": 25.322389
+            "score": 25.30093
           },
           {
             "skill_id": "bosskuai-cross-model-escalation",
-            "score": 16.297956
+            "score": 16.276497
           },
           {
             "skill_id": "bosskuai-foundation-models-on-device",
-            "score": 15.513225
+            "score": 15.491766
           }
         ],
         "top1_hit": true,
@@ -1374,20 +1380,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-vps-docker-deployment",
-          "score": 21.254
+          "score": 21.206
         },
         "top3": [
           {
             "skill_id": "bosskuai-vps-docker-deployment",
-            "score": 21.254465
+            "score": 21.20558
           },
           {
             "skill_id": "bosskuai-docker",
-            "score": 10.298919
+            "score": 9.971324
           },
           {
             "skill_id": "bosskuai-hostinger-hosting",
-            "score": 9.405148
+            "score": 9.416575
           }
         ],
         "top1_hit": true,
@@ -1405,11 +1411,11 @@
           },
           {
             "skill_id": "bosskuai-hostinger-hosting",
-            "score": 0.690469
+            "score": 0.690429
           },
           {
             "skill_id": "bosskuai-docker",
-            "score": 0.33587
+            "score": 0.335866
           }
         ],
         "top1_hit": true,
@@ -1441,20 +1447,20 @@
       "bossku": {
         "top1": {
           "skill_id": "ab-testing",
-          "score": 14.21
+          "score": 14.195
         },
         "top3": [
           {
             "skill_id": "ab-testing",
-            "score": 14.209555
+            "score": 14.194982
           },
           {
             "skill_id": "bosskuai-growth-experiment",
-            "score": 8.899075
+            "score": 8.919597
           },
           {
             "skill_id": "e2e-testing",
-            "score": 8.127576
+            "score": 8.164688
           }
         ],
         "top1_hit": true,
@@ -1463,20 +1469,20 @@
       "description_only": {
         "top1": {
           "skill_id": "offers",
-          "score": 0.777185
+          "score": 0.778299
         },
         "top3": [
           {
             "skill_id": "offers",
-            "score": 0.777185
+            "score": 0.778299
           },
           {
             "skill_id": "bosskuai-competitor-intelligence",
-            "score": 0.504112
+            "score": 0.503178
           },
           {
             "skill_id": "copywriting",
-            "score": 0.504112
+            "score": 0.503178
           }
         ],
         "top1_hit": false,
@@ -1508,20 +1514,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-api-design",
-          "score": 20.834
+          "score": 20.852
         },
         "top3": [
           {
             "skill_id": "bosskuai-api-design",
-            "score": 20.834399
+            "score": 20.852145
           },
           {
             "skill_id": "bosskuai-springboot-patterns",
-            "score": 6.403005
+            "score": 6.415606
           },
           {
             "skill_id": "bosskuai-software-architecture",
-            "score": 6.251231
+            "score": 6.26025
           }
         ],
         "top1_hit": true,
@@ -1530,20 +1536,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-springboot-patterns",
-          "score": 0.752909
+          "score": 0.75727
         },
         "top3": [
           {
             "skill_id": "bosskuai-springboot-patterns",
-            "score": 0.752909
+            "score": 0.75727
           },
           {
             "skill_id": "bosskuai-api-design",
-            "score": 0.575365
+            "score": 0.577111
           },
           {
             "skill_id": "bosskuai-django-patterns",
-            "score": 0.575365
+            "score": 0.577111
           }
         ],
         "top1_hit": false,
@@ -1575,16 +1581,16 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-incident-response",
-          "score": 9.445
+          "score": 9.444
         },
         "top3": [
           {
             "skill_id": "bosskuai-incident-response",
-            "score": 9.444804
+            "score": 9.444071
           },
           {
             "skill_id": "bosskuai-tech-lead",
-            "score": 5.457675
+            "score": 5.457468
           },
           {
             "skill_id": "bosskuai-database-engineering",
@@ -1597,20 +1603,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-competitor-intelligence",
-          "score": 0.21656
+          "score": 0.216535
         },
         "top3": [
           {
             "skill_id": "bosskuai-competitor-intelligence",
-            "score": 0.21656
+            "score": 0.216535
           },
           {
             "skill_id": "bosskuai-incident-response",
-            "score": 0.21656
+            "score": 0.216535
           },
           {
             "skill_id": "ad-creative",
-            "score": 0.133758
+            "score": 0.13386
           }
         ],
         "top1_hit": false,
@@ -1643,20 +1649,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-performance-profiling",
-          "score": 11.8
+          "score": 11.799
         },
         "top3": [
           {
             "skill_id": "bosskuai-performance-profiling",
-            "score": 11.799589
+            "score": 11.798512
           },
           {
             "skill_id": "bosskuai-web-performance",
-            "score": 10.728063
+            "score": 10.728645
           },
           {
             "skill_id": "bosskuai-data-throughput-accelerator",
-            "score": 7.018552
+            "score": 7.018013
           }
         ],
         "top1_hit": true,
@@ -1665,20 +1671,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-data-throughput-accelerator",
-          "score": 0.539562
+          "score": 0.538038
         },
         "top3": [
           {
             "skill_id": "bosskuai-data-throughput-accelerator",
-            "score": 0.539562
+            "score": 0.538038
           },
           {
             "skill_id": "bosskuai-nextjs-turbopack",
-            "score": 0.539562
+            "score": 0.538038
           },
           {
             "skill_id": "antislop",
-            "score": 0.260953
+            "score": 0.260232
           }
         ],
         "top1_hit": false,
@@ -1715,20 +1721,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-laravel-security",
-          "score": 14.266
+          "score": 14.264
         },
         "top3": [
           {
             "skill_id": "bosskuai-laravel-security",
-            "score": 14.266148
+            "score": 14.264301
           },
           {
             "skill_id": "bosskuai-laravel-verification",
-            "score": 9.970161
+            "score": 9.969802
           },
           {
             "skill_id": "bosskuai-laravel-development",
-            "score": 9.960301
+            "score": 9.959942
           }
         ],
         "top1_hit": true,
@@ -1737,20 +1743,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-django-security",
-          "score": 0.418922
+          "score": 0.417348
         },
         "top3": [
           {
             "skill_id": "bosskuai-django-security",
-            "score": 0.418922
+            "score": 0.417348
           },
           {
             "skill_id": "bosskuai-laravel-development",
-            "score": 0.329325
+            "score": 0.328219
           },
           {
             "skill_id": "bosskuai-laravel-plugin-discovery",
-            "score": 0.329325
+            "score": 0.328219
           }
         ],
         "top1_hit": false,
@@ -1795,20 +1801,20 @@
       "bossku": {
         "top1": {
           "skill_id": "brainstorming",
-          "score": 18.418
+          "score": 18.477
         },
         "top3": [
           {
             "skill_id": "brainstorming",
-            "score": 18.417586
+            "score": 18.476883
           },
           {
             "skill_id": "marketing-ideas",
-            "score": 11.550772
+            "score": 11.602474
           },
           {
-            "skill_id": "co-marketing",
-            "score": 4.860589
+            "skill_id": "bosskuai-product-strategy",
+            "score": 6.963877
           }
         ],
         "top1_hit": true,
@@ -1817,20 +1823,20 @@
       "description_only": {
         "top1": {
           "skill_id": "co-marketing",
-          "score": 0.576596
+          "score": 0.582679
         },
         "top3": [
           {
             "skill_id": "co-marketing",
-            "score": 0.576596
+            "score": 0.582679
           },
           {
             "skill_id": "marketing-ideas",
-            "score": 0.576596
+            "score": 0.582679
           },
           {
-            "skill_id": "logo-design",
-            "score": 0.494506
+            "skill_id": "hairline-create",
+            "score": 0.485728
           }
         ],
         "top1_hit": false,
@@ -1862,20 +1868,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-i18n-l10n",
-          "score": 14.968
+          "score": 14.966
         },
         "top3": [
           {
             "skill_id": "bosskuai-i18n-l10n",
-            "score": 14.96795
+            "score": 14.966342
           },
           {
             "skill_id": "bosskuai-visa-doc-translate",
-            "score": 8.582238
+            "score": 8.58138
           },
           {
             "skill_id": "bosskuai-multi-platform-publisher",
-            "score": 4.204274
+            "score": 4.204262
           }
         ],
         "top1_hit": true,
@@ -1884,20 +1890,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-visa-doc-translate",
-          "score": 0.287156
+          "score": 0.286427
         },
         "top3": [
           {
             "skill_id": "bosskuai-visa-doc-translate",
-            "score": 0.287156
+            "score": 0.286427
           },
           {
             "skill_id": "bosskuai-baidu-seo-specialist",
-            "score": 0.25312
+            "score": 0.252528
           },
           {
             "skill_id": "bosskuai-multi-platform-publisher",
-            "score": 0.25312
+            "score": 0.252528
           }
         ],
         "top1_hit": false,
@@ -1963,7 +1969,7 @@
             "score": 0.5
           },
           {
-            "skill_id": "3d-cloth-material",
+            "skill_id": "21st-ui",
             "score": 0.0
           }
         ],
@@ -2005,11 +2011,11 @@
           },
           {
             "skill_id": "odl-pdf",
-            "score": 13.768304
+            "score": 13.800643
           },
           {
             "skill_id": "moli-webfetch",
-            "score": 8.438572
+            "score": 8.486433
           }
         ],
         "top1_hit": true,
@@ -2031,7 +2037,7 @@
           },
           {
             "skill_id": "moli-webfetch",
-            "score": 0.664449
+            "score": 0.664453
           }
         ],
         "top1_hit": true,
@@ -2077,11 +2083,11 @@
           },
           {
             "skill_id": "bosskuai-capital-allocation",
-            "score": 6.169154
+            "score": 6.169562
           },
           {
             "skill_id": "bosskuai-sales-strategy",
-            "score": 3.322082
+            "score": 3.321518
           }
         ],
         "top1_hit": true,
@@ -2090,20 +2096,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-financial-modeling",
-          "score": 0.518646
+          "score": 0.518616
         },
         "top3": [
           {
             "skill_id": "bosskuai-financial-modeling",
-            "score": 0.518646
+            "score": 0.518616
           },
           {
             "skill_id": "bosskuai-capital-allocation",
-            "score": 0.481354
+            "score": 0.481384
           },
           {
             "skill_id": "video",
-            "score": 0.27692
+            "score": 0.276875
           }
         ],
         "top1_hit": true,
@@ -2135,20 +2141,20 @@
       "bossku": {
         "top1": {
           "skill_id": "dcg",
-          "score": 18.88
+          "score": 18.912
         },
         "top3": [
           {
             "skill_id": "dcg",
-            "score": 18.879803
+            "score": 18.912259
           },
           {
             "skill_id": "bosskuai-agent-introspection",
-            "score": 4.593281
+            "score": 4.599439
           },
           {
             "skill_id": "loop-budget",
-            "score": 4.247679
+            "score": 4.25891
           }
         ],
         "top1_hit": true,
@@ -2157,20 +2163,20 @@
       "description_only": {
         "top1": {
           "skill_id": "dcg",
-          "score": 0.627908
+          "score": 0.63424
         },
         "top3": [
           {
             "skill_id": "dcg",
-            "score": 0.627908
+            "score": 0.63424
           },
           {
             "skill_id": "antislop",
-            "score": 0.333353
+            "score": 0.328884
           },
           {
             "skill_id": "bosskuai-agentic-e2e",
-            "score": 0.275858
+            "score": 0.276684
           }
         ],
         "top1_hit": true,
@@ -2223,20 +2229,20 @@
       },
       "description_only": {
         "top1": {
-          "skill_id": "3d-cloth-material",
+          "skill_id": "21st-ui",
           "score": 0.0
         },
         "top3": [
+          {
+            "skill_id": "21st-ui",
+            "score": 0.0
+          },
           {
             "skill_id": "3d-cloth-material",
             "score": 0.0
           },
           {
             "skill_id": "3d-falling-leaves",
-            "score": 0.0
-          },
-          {
-            "skill_id": "3d-four-seasons",
             "score": 0.0
           }
         ],
@@ -2269,20 +2275,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-3d-web-development",
-          "score": 10.164
+          "score": 10.171
         },
         "top3": [
           {
             "skill_id": "bosskuai-3d-web-development",
-            "score": 10.164218
+            "score": 10.170911
           },
           {
             "skill_id": "bosskuai-xr-immersive-developer",
-            "score": 4.764837
+            "score": 4.77002
           },
           {
             "skill_id": "build-awwwards-quality-sites",
-            "score": 4.074939
+            "score": 4.068462
           }
         ],
         "top1_hit": true,
@@ -2291,20 +2297,20 @@
       "description_only": {
         "top1": {
           "skill_id": "add-mouse-driven-orbit",
-          "score": 0.656444
+          "score": 0.655246
         },
         "top3": [
           {
             "skill_id": "add-mouse-driven-orbit",
-            "score": 0.656444
+            "score": 0.655246
           },
           {
             "skill_id": "threejs-landscape",
-            "score": 0.633236
+            "score": 0.633022
           },
           {
             "skill_id": "threejs-towers",
-            "score": 0.633236
+            "score": 0.633022
           }
         ],
         "top1_hit": false,
@@ -2336,20 +2342,20 @@
       "bossku": {
         "top1": {
           "skill_id": "using-git-worktrees",
-          "score": 23.201
+          "score": 23.207
         },
         "top3": [
           {
             "skill_id": "using-git-worktrees",
-            "score": 23.201366
+            "score": 23.206871
           },
           {
             "skill_id": "finishing-a-development-branch",
-            "score": 9.08227
+            "score": 9.088163
           },
           {
             "skill_id": "bosskuai-ci-cd-pipelines",
-            "score": 4.230338
+            "score": 4.234266
           }
         ],
         "top1_hit": true,
@@ -2358,20 +2364,20 @@
       "description_only": {
         "top1": {
           "skill_id": "using-git-worktrees",
-          "score": 0.719122
+          "score": 0.718771
         },
         "top3": [
           {
             "skill_id": "using-git-worktrees",
-            "score": 0.719122
+            "score": 0.718771
           },
           {
             "skill_id": "bosskuai-agentic-e2e",
-            "score": 0.280878
+            "score": 0.281229
           },
           {
             "skill_id": "bosskuai-claude-devfleet",
-            "score": 0.280878
+            "score": 0.281229
           }
         ],
         "top1_hit": true,
@@ -2403,20 +2409,20 @@
       "bossku": {
         "top1": {
           "skill_id": "draft-release-notes",
-          "score": 19.853
+          "score": 19.855
         },
         "top3": [
           {
             "skill_id": "draft-release-notes",
-            "score": 19.853227
+            "score": 19.855257
           },
           {
             "skill_id": "changelog-scan",
-            "score": 8.554272
+            "score": 8.555625
           },
           {
             "skill_id": "bosskuai-mobile-app-release",
-            "score": 6.488858
+            "score": 6.489673
           }
         ],
         "top1_hit": true,
@@ -2425,20 +2431,20 @@
       "description_only": {
         "top1": {
           "skill_id": "changelog-scan",
-          "score": 0.456221
+          "score": 0.456309
         },
         "top3": [
           {
             "skill_id": "changelog-scan",
-            "score": 0.456221
+            "score": 0.456309
           },
           {
             "skill_id": "draft-release-notes",
-            "score": 0.456221
+            "score": 0.456309
           },
           {
             "skill_id": "launch",
-            "score": 0.456221
+            "score": 0.456309
           }
         ],
         "top1_hit": false,
@@ -2470,20 +2476,20 @@
       "bossku": {
         "top1": {
           "skill_id": "review-animations",
-          "score": 20.367
+          "score": 20.355
         },
         "top3": [
           {
             "skill_id": "review-animations",
-            "score": 20.366676
+            "score": 20.354787
           },
           {
             "skill_id": "improve-animations",
-            "score": 10.061099
+            "score": 10.061599
           },
           {
             "skill_id": "animate-expo",
-            "score": 8.913162
+            "score": 8.920912
           }
         ],
         "top1_hit": true,
@@ -2492,20 +2498,20 @@
       "description_only": {
         "top1": {
           "skill_id": "review-animations",
-          "score": 0.759697
+          "score": 0.759429
         },
         "top3": [
           {
             "skill_id": "review-animations",
-            "score": 0.759697
+            "score": 0.759429
           },
           {
             "skill_id": "schema",
-            "score": 0.403725
+            "score": 0.403322
           },
           {
             "skill_id": "seo-audit",
-            "score": 0.403725
+            "score": 0.403322
           }
         ],
         "top1_hit": true,
@@ -2576,7 +2582,7 @@
             "score": 1.0
           },
           {
-            "skill_id": "3d-cloth-material",
+            "skill_id": "21st-ui",
             "score": 0.0
           }
         ],
@@ -2619,15 +2625,15 @@
         "top3": [
           {
             "skill_id": "bosskuai-gsap-animation",
-            "score": 25.210144
+            "score": 25.210331
           },
           {
             "skill_id": "gsap-scrolltrigger-storytelling",
-            "score": 10.356935
+            "score": 10.357252
           },
           {
             "skill_id": "gsap",
-            "score": 10.320289
+            "score": 10.320662
           }
         ],
         "top1_hit": true,
@@ -2645,11 +2651,11 @@
           },
           {
             "skill_id": "gsap-scrolltrigger-storytelling",
-            "score": 0.693405
+            "score": 0.693511
           },
           {
             "skill_id": "masked-reveal",
-            "score": 0.693405
+            "score": 0.693511
           }
         ],
         "top1_hit": false,
@@ -2681,20 +2687,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-cost-optimization",
-          "score": 16.726
+          "score": 16.727
         },
         "top3": [
           {
             "skill_id": "bosskuai-cost-optimization",
-            "score": 16.726174
+            "score": 16.726855
           },
           {
             "skill_id": "bosskuai-paid-acquisition-monetization",
-            "score": 6.460973
+            "score": 6.461045
           },
           {
             "skill_id": "loop-budget",
-            "score": 5.378376
+            "score": 5.378519
           }
         ],
         "top1_hit": true,
@@ -2703,20 +2709,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-cost-optimization",
-          "score": 0.442052
+          "score": 0.44215
         },
         "top3": [
           {
             "skill_id": "bosskuai-cost-optimization",
-            "score": 0.442052
+            "score": 0.44215
           },
           {
             "skill_id": "bosskuai-paid-acquisition-monetization",
-            "score": 0.288999
+            "score": 0.288933
           },
           {
             "skill_id": "bosskuai-accounts-payable-agent",
-            "score": 0.268949
+            "score": 0.268917
           }
         ],
         "top1_hit": true,
@@ -2753,15 +2759,15 @@
         "top3": [
           {
             "skill_id": "bosskuai-cost-optimization",
-            "score": 10.912863
+            "score": 10.913014
           },
           {
             "skill_id": "bosskuai-aws-deployment",
-            "score": 6.998637
+            "score": 6.998316
           },
           {
             "skill_id": "bosskuai-paid-acquisition-monetization",
-            "score": 5.384353
+            "score": 5.384536
           }
         ],
         "top1_hit": true,
@@ -2770,16 +2776,16 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-aws-deployment",
-          "score": 0.269052
+          "score": 0.269022
         },
         "top3": [
           {
             "skill_id": "bosskuai-aws-deployment",
-            "score": 0.269052
+            "score": 0.269022
           },
           {
             "skill_id": "bosskuai-paid-acquisition-monetization",
-            "score": 0.269052
+            "score": 0.269022
           },
           {
             "skill_id": "bosskuai-accounts-payable-agent",
@@ -2820,15 +2826,15 @@
         "top3": [
           {
             "skill_id": "bosskuai-cost-optimization",
-            "score": 8.199137
+            "score": 8.198804
           },
           {
             "skill_id": "bosskuai-hostinger-hosting",
-            "score": 7.22906
+            "score": 7.229316
           },
           {
             "skill_id": "bosskuai-vps-docker-deployment",
-            "score": 5.408966
+            "score": 5.409136
           }
         ],
         "top1_hit": true,
@@ -2837,20 +2843,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-accounts-payable-agent",
-          "score": 0.511555
+          "score": 0.511537
         },
         "top3": [
           {
             "skill_id": "bosskuai-accounts-payable-agent",
-            "score": 0.511555
+            "score": 0.511537
           },
           {
             "skill_id": "bosskuai-paid-acquisition-monetization",
-            "score": 0.264969
+            "score": 0.264946
           },
           {
             "skill_id": "bosskuai-personal-growth-mentor",
-            "score": 0.246586
+            "score": 0.246592
           }
         ],
         "top1_hit": false,
@@ -2895,20 +2901,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-cost-optimization",
-          "score": 8.57
+          "score": 8.571
         },
         "top3": [
           {
             "skill_id": "bosskuai-cost-optimization",
-            "score": 8.569646
+            "score": 8.571366
           },
           {
             "skill_id": "bosskuai-paid-acquisition-monetization",
-            "score": 5.800013
+            "score": 5.799877
           },
           {
             "skill_id": "bosskuai-database-engineering",
-            "score": 5.105764
+            "score": 5.10654
           }
         ],
         "top1_hit": true,
@@ -2917,20 +2923,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-paid-acquisition-monetization",
-          "score": 0.305637
+          "score": 0.305539
         },
         "top3": [
           {
             "skill_id": "bosskuai-paid-acquisition-monetization",
-            "score": 0.305637
+            "score": 0.305539
           },
           {
             "skill_id": "bosskuai-accounts-payable-agent",
-            "score": 0.284433
+            "score": 0.284373
           },
           {
             "skill_id": "bosskuai-personal-growth-mentor",
-            "score": 0.284433
+            "score": 0.284373
           }
         ],
         "top1_hit": false,
@@ -2967,16 +2973,16 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-product-strategy",
-          "score": 18.643
+          "score": 18.65
         },
         "top3": [
           {
             "skill_id": "bosskuai-product-strategy",
-            "score": 18.642523
+            "score": 18.649503
           },
           {
             "skill_id": "bosskuai-paid-acquisition-monetization",
-            "score": 8.713585
+            "score": 8.720565
           },
           {
             "skill_id": "bosskuai-financial-modeling",
@@ -2989,20 +2995,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-historical-coherence",
-          "score": 0.396606
+          "score": 0.397248
         },
         "top3": [
           {
             "skill_id": "bosskuai-historical-coherence",
-            "score": 0.396606
+            "score": 0.397248
           },
           {
             "skill_id": "bosskuai-paid-acquisition-monetization",
-            "score": 0.396606
+            "score": 0.397248
           },
           {
             "skill_id": "beautiful-shadows",
-            "score": 0.206787
+            "score": 0.205503
           }
         ],
         "top1_hit": false,
@@ -3039,11 +3045,11 @@
         "top3": [
           {
             "skill_id": "bosskuai-paid-acquisition-monetization",
-            "score": 18.96737
+            "score": 18.967485
           },
           {
             "skill_id": "bosskuai-product-strategy",
-            "score": 14.943363
+            "score": 14.943133
           },
           {
             "skill_id": "bosskuai-financial-modeling",
@@ -3056,20 +3062,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-paid-acquisition-monetization",
-          "score": 0.652955
+          "score": 0.652976
         },
         "top3": [
           {
             "skill_id": "bosskuai-paid-acquisition-monetization",
-            "score": 0.652955
+            "score": 0.652976
           },
           {
             "skill_id": "bosskuai-historical-coherence",
-            "score": 0.347045
+            "score": 0.347024
           },
           {
             "skill_id": "attribution",
-            "score": 0.30591
+            "score": 0.305953
           }
         ],
         "top1_hit": true,
@@ -3106,16 +3112,16 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-paid-acquisition-monetization",
-          "score": 23.394
+          "score": 23.395
         },
         "top3": [
           {
             "skill_id": "bosskuai-paid-acquisition-monetization",
-            "score": 23.394224
+            "score": 23.394892
           },
           {
             "skill_id": "bosskuai-product-strategy",
-            "score": 13.205776
+            "score": 13.205108
           },
           {
             "skill_id": "bosskuai-financial-modeling",
@@ -3128,20 +3134,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-paid-acquisition-monetization",
-          "score": 0.724172
+          "score": 0.724213
         },
         "top3": [
           {
             "skill_id": "bosskuai-paid-acquisition-monetization",
-            "score": 0.724172
+            "score": 0.724213
           },
           {
             "skill_id": "bosskuai-historical-coherence",
-            "score": 0.275828
+            "score": 0.275787
           },
           {
             "skill_id": "marketing-plan",
-            "score": 0.256692
+            "score": 0.256682
           }
         ],
         "top1_hit": true,
@@ -3178,20 +3184,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-rigorous-code-review",
-          "score": 8.36
+          "score": 8.361
         },
         "top3": [
           {
             "skill_id": "bosskuai-rigorous-code-review",
-            "score": 8.359977
+            "score": 8.361113
           },
           {
             "skill_id": "bosskuai-agentic-e2e",
-            "score": 6.264188
+            "score": 6.264641
           },
           {
             "skill_id": "bosskuai-corporate-training-designer",
-            "score": 5.570011
+            "score": 5.569443
           }
         ],
         "top1_hit": true,
@@ -3200,20 +3206,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-corporate-training-designer",
-          "score": 0.298418
+          "score": 0.297942
         },
         "top3": [
           {
             "skill_id": "bosskuai-corporate-training-designer",
-            "score": 0.298418
+            "score": 0.297942
           },
           {
             "skill_id": "bosskuai-agentic-e2e",
-            "score": 0.251687
+            "score": 0.251354
           },
           {
             "skill_id": "bosskuai-cypress",
-            "score": 0.251687
+            "score": 0.251354
           }
         ],
         "top1_hit": false,
@@ -3259,20 +3265,20 @@
       "bossku": {
         "top1": {
           "skill_id": "ads",
-          "score": 17.899
+          "score": 17.901
         },
         "top3": [
           {
             "skill_id": "ads",
-            "score": 17.899058
+            "score": 17.900585
           },
           {
             "skill_id": "bosskuai-product-strategy",
-            "score": 12.308917
+            "score": 12.307657
           },
           {
             "skill_id": "bosskuai-paid-acquisition-monetization",
-            "score": 9.836611
+            "score": 9.836542
           }
         ],
         "top1_hit": true,
@@ -3281,20 +3287,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-paid-acquisition-monetization",
-          "score": 0.577837
+          "score": 0.577875
         },
         "top3": [
           {
             "skill_id": "bosskuai-paid-acquisition-monetization",
-            "score": 0.577837
+            "score": 0.577875
           },
           {
             "skill_id": "ads",
-            "score": 0.527287
+            "score": 0.527412
           },
           {
             "skill_id": "conversion-tracking",
-            "score": 0.527287
+            "score": 0.527412
           }
         ],
         "top1_hit": true,
@@ -3332,20 +3338,20 @@
       "bossku": {
         "top1": {
           "skill_id": "i-have-adhd",
-          "score": 14.586
+          "score": 14.575
         },
         "top3": [
           {
             "skill_id": "i-have-adhd",
-            "score": 14.586169
+            "score": 14.575447
           },
           {
             "skill_id": "bosskuai-token-saver",
-            "score": 5.718483
+            "score": 5.655136
           },
           {
             "skill_id": "bosskuai-grounding",
-            "score": 5.361545
+            "score": 5.298199
           }
         ],
         "top1_hit": true,
@@ -3354,20 +3360,20 @@
       "description_only": {
         "top1": {
           "skill_id": "i-have-adhd",
-          "score": 0.646266
+          "score": 0.650042
         },
         "top3": [
           {
             "skill_id": "i-have-adhd",
-            "score": 0.646266
+            "score": 0.650042
+          },
+          {
+            "skill_id": "hairline-adopt",
+            "score": 0.385521
           },
           {
             "skill_id": "free-tools",
-            "score": 0.203818
-          },
-          {
-            "skill_id": "lead-magnets",
-            "score": 0.203818
+            "score": 0.20046
           }
         ],
         "top1_hit": true,
@@ -3404,20 +3410,20 @@
       "bossku": {
         "top1": {
           "skill_id": "python-testing",
-          "score": 10.582
+          "score": 10.58
         },
         "top3": [
           {
             "skill_id": "python-testing",
-            "score": 10.58184
+            "score": 10.580418
           },
           {
             "skill_id": "bosskuai-integration-testing",
-            "score": 6.158025
+            "score": 6.157752
           },
           {
             "skill_id": "bosskuai-module-regression",
-            "score": 5.101017
+            "score": 5.102332
           }
         ],
         "top1_hit": true,
@@ -3426,20 +3432,20 @@
       "description_only": {
         "top1": {
           "skill_id": "python-testing",
-          "score": 0.449696
+          "score": 0.449608
         },
         "top3": [
           {
             "skill_id": "python-testing",
-            "score": 0.449696
+            "score": 0.449608
           },
           {
             "skill_id": "bosskuai-integration-testing",
-            "score": 0.380215
+            "score": 0.380251
           },
           {
             "skill_id": "bosskuai-orgscript",
-            "score": 0.237386
+            "score": 0.237318
           }
         ],
         "top1_hit": true,
@@ -3472,16 +3478,16 @@
       "bossku": {
         "top1": {
           "skill_id": "mysql-patterns",
-          "score": 19.732
+          "score": 19.718
         },
         "top3": [
           {
             "skill_id": "mysql-patterns",
-            "score": 19.732217
+            "score": 19.71753
           },
           {
             "skill_id": "bosskuai-database-engineering",
-            "score": 6.295581
+            "score": 6.309806
           },
           {
             "skill_id": "bosskuai-aws-deployment",
@@ -3494,20 +3500,20 @@
       "description_only": {
         "top1": {
           "skill_id": "mysql-patterns",
-          "score": 0.425007
+          "score": 0.424967
         },
         "top3": [
           {
             "skill_id": "mysql-patterns",
-            "score": 0.425007
+            "score": 0.424967
           },
           {
             "skill_id": "bosskuai-unity-multiplayer-engineer",
-            "score": 0.22014
+            "score": 0.220107
           },
           {
             "skill_id": "bosskuai-database-engineering",
-            "score": 0.204867
+            "score": 0.20486
           }
         ],
         "top1_hit": true,
@@ -3541,20 +3547,20 @@
       "bossku": {
         "top1": {
           "skill_id": "database-migrations",
-          "score": 17.86
+          "score": 17.862
         },
         "top3": [
           {
             "skill_id": "database-migrations",
-            "score": 17.860256
+            "score": 17.8617
           },
           {
             "skill_id": "bosskuai-database-engineering",
-            "score": 6.830328
+            "score": 6.819827
           },
           {
             "skill_id": "bosskuai-engineering-delivery",
-            "score": 3.184666
+            "score": 3.171278
           }
         ],
         "top1_hit": true,
@@ -3563,20 +3569,20 @@
       "description_only": {
         "top1": {
           "skill_id": "database-migrations",
-          "score": 0.505047
+          "score": 0.505899
         },
         "top3": [
           {
             "skill_id": "database-migrations",
-            "score": 0.505047
+            "score": 0.505899
           },
           {
             "skill_id": "bosskuai-database-engineering",
-            "score": 0.229233
+            "score": 0.231883
           },
           {
             "skill_id": "bosskuai-data-remediation",
-            "score": 0.199616
+            "score": 0.198919
           }
         ],
         "top1_hit": true,
@@ -3609,20 +3615,20 @@
       "bossku": {
         "top1": {
           "skill_id": "mcp-server-patterns",
-          "score": 33.517
+          "score": 33.511
         },
         "top3": [
           {
             "skill_id": "mcp-server-patterns",
-            "score": 33.51723
+            "score": 33.510594
           },
           {
             "skill_id": "open-source",
-            "score": 7.244771
+            "score": 7.242736
           },
           {
             "skill_id": "bosskuai-claude-code-setup",
-            "score": 6.206801
+            "score": 6.200857
           }
         ],
         "top1_hit": true,
@@ -3631,20 +3637,20 @@
       "description_only": {
         "top1": {
           "skill_id": "mcp-server-patterns",
-          "score": 0.748425
+          "score": 0.74834
         },
         "top3": [
           {
             "skill_id": "mcp-server-patterns",
-            "score": 0.748425
+            "score": 0.74834
           },
           {
             "skill_id": "open-source",
-            "score": 0.638094
+            "score": 0.637779
           },
           {
             "skill_id": "remote-browser",
-            "score": 0.423573
+            "score": 0.423837
           }
         ],
         "top1_hit": true,
@@ -3677,20 +3683,20 @@
       "bossku": {
         "top1": {
           "skill_id": "accessibility",
-          "score": 23.179
+          "score": 23.173
         },
         "top3": [
           {
             "skill_id": "accessibility",
-            "score": 23.178712
+            "score": 23.173138
           },
           {
             "skill_id": "antislop-human",
-            "score": 7.189847
+            "score": 7.183842
           },
           {
             "skill_id": "bosskuai-section-508-specialist",
-            "score": 4.679779
+            "score": 4.671981
           }
         ],
         "top1_hit": true,
@@ -3699,20 +3705,20 @@
       "description_only": {
         "top1": {
           "skill_id": "accessibility",
-          "score": 0.864069
+          "score": 0.867177
         },
         "top3": [
           {
             "skill_id": "accessibility",
-            "score": 0.864069
+            "score": 0.867177
           },
           {
             "skill_id": "antislop-human",
-            "score": 0.346799
+            "score": 0.343456
           },
           {
             "skill_id": "bosskuai-section-508-specialist",
-            "score": 0.329925
+            "score": 0.335602
           }
         ],
         "top1_hit": true,
@@ -3747,20 +3753,20 @@
       "bossku": {
         "top1": {
           "skill_id": "architecture-decision-records",
-          "score": 19.02
+          "score": 19.005
         },
         "top3": [
           {
             "skill_id": "architecture-decision-records",
-            "score": 19.020438
+            "score": 19.00456
           },
           {
             "skill_id": "bosskuai-postgres-patterns",
-            "score": 5.284028
+            "score": 5.295744
           },
           {
             "skill_id": "bosskuai-database-engineering",
-            "score": 3.541601
+            "score": 3.549412
           }
         ],
         "top1_hit": true,
@@ -3769,20 +3775,20 @@
       "description_only": {
         "top1": {
           "skill_id": "architecture-decision-records",
-          "score": 0.230241
+          "score": 0.231047
         },
         "top3": [
           {
             "skill_id": "architecture-decision-records",
-            "score": 0.230241
+            "score": 0.231047
           },
           {
             "skill_id": "bosskuai-postgres-patterns",
-            "score": 0.230241
+            "score": 0.231047
           },
           {
             "skill_id": "analytics",
-            "score": 0.16707
+            "score": 0.164028
           }
         ],
         "top1_hit": true,
@@ -3820,15 +3826,15 @@
         "top3": [
           {
             "skill_id": "ask-sonner",
-            "score": 25.192844
+            "score": 25.192517
           },
           {
             "skill_id": "pick-ui-library",
-            "score": 4.258192
+            "score": 4.25787
           },
           {
             "skill_id": "prototype",
-            "score": 3.958369
+            "score": 3.959075
           }
         ],
         "top1_hit": true,
@@ -3846,11 +3852,11 @@
           },
           {
             "skill_id": "ai-seo",
-            "score": 0.213598
+            "score": 0.213576
           },
           {
             "skill_id": "pick-ui-library",
-            "score": 0.213598
+            "score": 0.213576
           }
         ],
         "top1_hit": true,
@@ -3887,15 +3893,15 @@
         "top3": [
           {
             "skill_id": "write-swift",
-            "score": 29.448444
+            "score": 29.448325
           },
           {
             "skill_id": "bosskuai-swift-actor-persistence",
-            "score": 13.856416
+            "score": 13.855531
           },
           {
             "skill_id": "bosskuai-go-development",
-            "score": 12.064111
+            "score": 12.065088
           }
         ],
         "top1_hit": true,
@@ -3904,20 +3910,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-swift-actor-persistence",
-          "score": 0.791483
+          "score": 0.791495
         },
         "top3": [
           {
             "skill_id": "bosskuai-swift-actor-persistence",
-            "score": 0.791483
+            "score": 0.791495
           },
           {
             "skill_id": "write-swift",
-            "score": 0.791483
+            "score": 0.791495
           },
           {
             "skill_id": "bosskuai-swift-concurrency-6-2",
-            "score": 0.439182
+            "score": 0.439116
           }
         ],
         "top1_hit": false,
@@ -3955,20 +3961,20 @@
       "bossku": {
         "top1": {
           "skill_id": "animate-expo",
-          "score": 16.693
+          "score": 16.694
         },
         "top3": [
           {
             "skill_id": "animate-expo",
-            "score": 16.693285
+            "score": 16.693812
           },
           {
             "skill_id": "bosskuai-expo-react-native",
-            "score": 7.588085
+            "score": 7.587425
           },
           {
             "skill_id": "apple-design",
-            "score": 4.622514
+            "score": 4.623096
           }
         ],
         "top1_hit": true,
@@ -3977,20 +3983,20 @@
       "description_only": {
         "top1": {
           "skill_id": "animate-expo",
-          "score": 0.776204
+          "score": 0.776243
         },
         "top3": [
           {
             "skill_id": "animate-expo",
-            "score": 0.776204
+            "score": 0.776243
           },
           {
             "skill_id": "progressive-blur",
-            "score": 0.223796
+            "score": 0.223757
           },
           {
             "skill_id": "bosskuai-expo-react-native",
-            "score": 0.19727
+            "score": 0.197275
           }
         ],
         "top1_hit": true,
@@ -4024,20 +4030,20 @@
       "bossku": {
         "top1": {
           "skill_id": "vue-patterns",
-          "score": 36.948
+          "score": 36.946
         },
         "top3": [
           {
             "skill_id": "vue-patterns",
-            "score": 36.947767
+            "score": 36.945836
           },
           {
             "skill_id": "bosskuai-mobile-app-release",
-            "score": 5.924341
+            "score": 5.933978
           },
           {
             "skill_id": "bosskuai-expo-react-native",
-            "score": 5.533307
+            "score": 5.541022
           }
         ],
         "top1_hit": true,
@@ -4046,20 +4052,20 @@
       "description_only": {
         "top1": {
           "skill_id": "vue-patterns",
-          "score": 0.56606
+          "score": 0.564905
         },
         "top3": [
           {
             "skill_id": "vue-patterns",
-            "score": 0.56606
+            "score": 0.564905
           },
           {
             "skill_id": "bosskuai-nuxt-development",
-            "score": 0.534015
+            "score": 0.534799
           },
           {
             "skill_id": "bosskuai-lenis-smooth-scroll",
-            "score": 0.316794
+            "score": 0.316247
           }
         ],
         "top1_hit": true,
@@ -4092,20 +4098,20 @@
       "bossku": {
         "top1": {
           "skill_id": "error-handling",
-          "score": 17.438
+          "score": 17.455
         },
         "top3": [
           {
             "skill_id": "error-handling",
-            "score": 17.43806
+            "score": 17.454835
           },
           {
             "skill_id": "bosskuai-llm-trading-agent-security",
-            "score": 6.075511
+            "score": 6.081103
           },
           {
             "skill_id": "bosskuai-saas-billing-ops",
-            "score": 5.13224
+            "score": 5.137436
           }
         ],
         "top1_hit": true,
@@ -4114,20 +4120,20 @@
       "description_only": {
         "top1": {
           "skill_id": "error-handling",
-          "score": 0.572131
+          "score": 0.572005
         },
         "top3": [
           {
             "skill_id": "error-handling",
-            "score": 0.572131
+            "score": 0.572005
           },
           {
             "skill_id": "bosskuai-llm-trading-agent-security",
-            "score": 0.381421
+            "score": 0.381337
           },
           {
             "skill_id": "bosskuai-django-celery",
-            "score": 0.19071
+            "score": 0.190668
           }
         ],
         "top1_hit": true,
@@ -4161,20 +4167,20 @@
       "bossku": {
         "top1": {
           "skill_id": "e2e-testing",
-          "score": 28.584
+          "score": 28.578
         },
         "top3": [
           {
             "skill_id": "e2e-testing",
-            "score": 28.583823
+            "score": 28.578255
           },
           {
             "skill_id": "bosskuai-qa-automation-strategy",
-            "score": 10.443999
+            "score": 10.442949
           },
           {
             "skill_id": "bosskuai-agentic-e2e",
-            "score": 8.314105
+            "score": 8.313959
           }
         ],
         "top1_hit": true,
@@ -4183,20 +4189,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-agentic-e2e",
-          "score": 0.579347
+          "score": 0.579385
         },
         "top3": [
           {
             "skill_id": "bosskuai-agentic-e2e",
-            "score": 0.579347
+            "score": 0.579385
           },
           {
             "skill_id": "bosskuai-qa-automation-strategy",
-            "score": 0.550177
+            "score": 0.550267
           },
           {
             "skill_id": "e2e-testing",
-            "score": 0.550177
+            "score": 0.550267
           }
         ],
         "top1_hit": false,
@@ -4234,20 +4240,20 @@
       "bossku": {
         "top1": {
           "skill_id": "antislop",
-          "score": 18.337
+          "score": 18.344
         },
         "top3": [
           {
             "skill_id": "antislop",
-            "score": 18.337225
+            "score": 18.343741
           },
           {
             "skill_id": "bosskuai-taste",
-            "score": 16.038851
+            "score": 16.027053
           },
           {
             "skill_id": "antislop-ui",
-            "score": 11.015181
+            "score": 11.040559
           }
         ],
         "top1_hit": true,
@@ -4256,20 +4262,20 @@
       "description_only": {
         "top1": {
           "skill_id": "no-ai-design-slop",
-          "score": 0.608671
+          "score": 0.608931
         },
         "top3": [
           {
             "skill_id": "no-ai-design-slop",
-            "score": 0.608671
+            "score": 0.608931
           },
           {
             "skill_id": "copy-editing",
-            "score": 0.562636
+            "score": 0.562407
           },
           {
             "skill_id": "copywriting",
-            "score": 0.498248
+            "score": 0.498119
           }
         ],
         "top1_hit": false,
@@ -4308,20 +4314,20 @@
       "bossku": {
         "top1": {
           "skill_id": "antislop-copywriting",
-          "score": 36.523
+          "score": 36.522
         },
         "top3": [
           {
             "skill_id": "antislop-copywriting",
-            "score": 36.523275
+            "score": 36.521641
           },
           {
             "skill_id": "copywriting",
-            "score": 4.165355
+            "score": 4.157205
           },
           {
             "skill_id": "antislop",
-            "score": 3.572629
+            "score": 3.573394
           }
         ],
         "top1_hit": true,
@@ -4330,20 +4336,20 @@
       "description_only": {
         "top1": {
           "skill_id": "copywriting",
-          "score": 0.276603
+          "score": 0.275971
         },
         "top3": [
           {
             "skill_id": "copywriting",
-            "score": 0.276603
+            "score": 0.275971
           },
           {
             "skill_id": "audit-reference-originality",
-            "score": 0.239631
+            "score": 0.23902
           },
           {
             "skill_id": "bosskuai-healthcare-clinical-evidence-agent",
-            "score": 0.166856
+            "score": 0.166109
           }
         ],
         "top1_hit": true,
@@ -4377,20 +4383,20 @@
       "bossku": {
         "top1": {
           "skill_id": "antislop-code",
-          "score": 19.464
+          "score": 19.5
         },
         "top3": [
           {
             "skill_id": "antislop-code",
-            "score": 19.463797
+            "score": 19.500231
           },
           {
             "skill_id": "receiving-code-review",
-            "score": 5.2345
+            "score": 5.258845
           },
           {
             "skill_id": "bosskuai-code-revamp",
-            "score": 5.020849
+            "score": 5.028973
           }
         ],
         "top1_hit": true,
@@ -4399,20 +4405,20 @@
       "description_only": {
         "top1": {
           "skill_id": "antislop-code",
-          "score": 0.362372
+          "score": 0.365446
         },
         "top3": [
           {
             "skill_id": "antislop-code",
-            "score": 0.362372
+            "score": 0.365446
           },
           {
             "skill_id": "audit-ai-design-slop",
-            "score": 0.318247
+            "score": 0.321119
           },
           {
             "skill_id": "awwwards",
-            "score": 0.29643
+            "score": 0.292682
           }
         ],
         "top1_hit": true,
@@ -4445,20 +4451,20 @@
       "bossku": {
         "top1": {
           "skill_id": "accessibility",
-          "score": 19.37
+          "score": 19.378
         },
         "top3": [
           {
             "skill_id": "accessibility",
-            "score": 19.369914
+            "score": 19.378019
           },
           {
             "skill_id": "antislop-human",
-            "score": 10.67301
+            "score": 10.671824
           },
           {
             "skill_id": "bosskuai-ui-ux-design-to-code",
-            "score": 6.582792
+            "score": 6.532895
           }
         ],
         "top1_hit": true,
@@ -4467,20 +4473,20 @@
       "description_only": {
         "top1": {
           "skill_id": "accessibility",
-          "score": 0.712904
+          "score": 0.712441
         },
         "top3": [
           {
             "skill_id": "accessibility",
-            "score": 0.712904
+            "score": 0.712441
           },
           {
             "skill_id": "antislop-human",
-            "score": 0.621197
+            "score": 0.622103
           },
           {
             "skill_id": "jury",
-            "score": 0.441228
+            "score": 0.442666
           }
         ],
         "top1_hit": true,
@@ -4516,20 +4522,20 @@
       "bossku": {
         "top1": {
           "skill_id": "antislop-layoutmobile",
-          "score": 29.497
+          "score": 29.492
         },
         "top3": [
           {
             "skill_id": "antislop-layoutmobile",
-            "score": 29.497122
+            "score": 29.491677
           },
           {
             "skill_id": "bosskuai-ui-ux-design-to-code",
-            "score": 4.196001
+            "score": 5.527086
           },
           {
             "skill_id": "imagegen-frontend-mobile",
-            "score": 2.634137
+            "score": 2.56631
           }
         ],
         "top1_hit": true,
@@ -4538,20 +4544,20 @@
       "description_only": {
         "top1": {
           "skill_id": "antislop-layoutmobile",
-          "score": 0.665075
+          "score": 0.663977
         },
         "top3": [
           {
             "skill_id": "antislop-layoutmobile",
-            "score": 0.665075
+            "score": 0.663977
           },
           {
             "skill_id": "add-mouse-driven-orbit",
-            "score": 0.216027
+            "score": 0.216749
           },
           {
             "skill_id": "prospecting",
-            "score": 0.216027
+            "score": 0.216749
           }
         ],
         "top1_hit": true,
@@ -4590,15 +4596,15 @@
         "top3": [
           {
             "skill_id": "bosskuai-headroom",
-            "score": 17.226215
+            "score": 17.226192
           },
           {
             "skill_id": "bosskuai-tools",
-            "score": 6.638031
+            "score": 6.629399
           },
           {
             "skill_id": "bosskuai-token-saver",
-            "score": 4.597394
+            "score": 4.599318
           }
         ],
         "top1_hit": true,
@@ -4607,20 +4613,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-headroom",
-          "score": 0.342468
+          "score": 0.342159
         },
         "top3": [
           {
             "skill_id": "bosskuai-headroom",
-            "score": 0.342468
+            "score": 0.342159
           },
           {
             "skill_id": "imagegen-frontend-web",
-            "score": 0.265578
+            "score": 0.265797
           },
           {
             "skill_id": "bosskuai-tools",
-            "score": 0.23741
+            "score": 0.236963
           }
         ],
         "top1_hit": true,
@@ -4652,20 +4658,20 @@
       "bossku": {
         "top1": {
           "skill_id": "odl-pdf",
-          "score": 32.714
+          "score": 32.718
         },
         "top3": [
           {
             "skill_id": "odl-pdf",
-            "score": 32.714466
+            "score": 32.717935
           },
           {
             "skill_id": "markitdown",
-            "score": 7.775406
+            "score": 7.789161
           },
           {
             "skill_id": "bosskuai-tools",
-            "score": 5.141293
+            "score": 5.145014
           }
         ],
         "top1_hit": true,
@@ -4683,11 +4689,11 @@
           },
           {
             "skill_id": "moli-webfetch",
-            "score": 0.374118
+            "score": 0.376272
           },
           {
             "skill_id": "bosskuai-tools",
-            "score": 0.230304
+            "score": 0.231546
           }
         ],
         "top1_hit": true,
@@ -4719,20 +4725,20 @@
       "bossku": {
         "top1": {
           "skill_id": "odl-pdf",
-          "score": 17.779
+          "score": 17.784
         },
         "top3": [
           {
             "skill_id": "odl-pdf",
-            "score": 17.779031
+            "score": 17.784399
           },
           {
             "skill_id": "markitdown",
-            "score": 7.579673
+            "score": 7.573148
           },
           {
             "skill_id": "bosskuai-nutrient-document-processing",
-            "score": 4.681032
+            "score": 4.682525
           }
         ],
         "top1_hit": true,
@@ -4741,20 +4747,20 @@
       "description_only": {
         "top1": {
           "skill_id": "odl-pdf",
-          "score": 0.6626
+          "score": 0.662303
         },
         "top3": [
           {
             "skill_id": "odl-pdf",
-            "score": 0.6626
+            "score": 0.662303
           },
           {
             "skill_id": "bosskuai-visa-doc-translate",
-            "score": 0.281324
+            "score": 0.281654
           },
           {
             "skill_id": "bosskuai-ats-validator-architect",
-            "score": 0.230257
+            "score": 0.229471
           }
         ],
         "top1_hit": true,
@@ -4791,15 +4797,15 @@
         "top3": [
           {
             "skill_id": "odl-pdf",
-            "score": 13.855704
+            "score": 13.856313
           },
           {
             "skill_id": "bosskuai-rag-pipelines",
-            "score": 5.788162
+            "score": 5.790919
           },
           {
             "skill_id": "bosskuai-recsys-pipeline-architect",
-            "score": 3.866673
+            "score": 3.868942
           }
         ],
         "top1_hit": true,
@@ -4808,20 +4814,20 @@
       "description_only": {
         "top1": {
           "skill_id": "odl-pdf",
-          "score": 0.625832
+          "score": 0.626106
         },
         "top3": [
           {
             "skill_id": "odl-pdf",
-            "score": 0.625832
+            "score": 0.626106
           },
           {
             "skill_id": "3d-paper-material",
-            "score": 0.291681
+            "score": 0.291518
           },
           {
             "skill_id": "bosskuai-rag-pipelines",
-            "score": 0.244052
+            "score": 0.244176
           }
         ],
         "top1_hit": true,
@@ -4854,20 +4860,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-grounding",
-          "score": 13.208
+          "score": 13.212
         },
         "top3": [
           {
             "skill_id": "bosskuai-grounding",
-            "score": 13.20843
+            "score": 13.212168
           },
           {
             "skill_id": "antislop-copywriting",
-            "score": 3.8677
+            "score": 3.866636
           },
           {
             "skill_id": "bosskuai-healthcare-clinical-evidence-agent",
-            "score": 3.623132
+            "score": 3.616679
           }
         ],
         "top1_hit": true,
@@ -4876,20 +4882,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-scientific-thinking-literature-review",
-          "score": 0.288837
+          "score": 0.288829
         },
         "top3": [
           {
             "skill_id": "bosskuai-scientific-thinking-literature-review",
-            "score": 0.288837
+            "score": 0.288829
           },
           {
             "skill_id": "conversion-tracking",
-            "score": 0.261637
+            "score": 0.261684
           },
           {
             "skill_id": "bosskuai-grounding",
-            "score": 0.257303
+            "score": 0.257359
           }
         ],
         "top1_hit": false,
@@ -4927,20 +4933,20 @@
       "bossku": {
         "top1": {
           "skill_id": "animate",
-          "score": 6.818
+          "score": 6.794
         },
         "top3": [
           {
             "skill_id": "animate",
-            "score": 6.817551
+            "score": 6.793951
           },
           {
             "skill_id": "animate-expo",
-            "score": 6.606719
+            "score": 6.618636
           },
           {
             "skill_id": "bosskuai-3d-web-development",
-            "score": 5.707952
+            "score": 5.711924
           }
         ],
         "top1_hit": true,
@@ -4949,20 +4955,20 @@
       "description_only": {
         "top1": {
           "skill_id": "thinking-orbs",
-          "score": 0.642021
+          "score": 0.641938
         },
         "top3": [
           {
             "skill_id": "thinking-orbs",
-            "score": 0.642021
+            "score": 0.641938
           },
           {
             "skill_id": "container-lines",
-            "score": 0.364146
+            "score": 0.364217
           },
           {
             "skill_id": "animate",
-            "score": 0.327814
+            "score": 0.327953
           }
         ],
         "top1_hit": false,
@@ -5027,20 +5033,20 @@
       "bossku": {
         "top1": {
           "skill_id": "animate",
-          "score": 23.132
+          "score": 23.131
         },
         "top3": [
           {
             "skill_id": "animate",
-            "score": 23.131751
+            "score": 23.131403
           },
           {
             "skill_id": "bosskuai-ui-ux-design-to-code",
-            "score": 15.994968
+            "score": 15.998247
           },
           {
             "skill_id": "bosskuai-ui-personality",
-            "score": 5.837831
+            "score": 5.836192
           }
         ],
         "top1_hit": true,
@@ -5049,20 +5055,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-ui-personality",
-          "score": 0.480278
+          "score": 0.477911
         },
         "top3": [
           {
             "skill_id": "bosskuai-ui-personality",
-            "score": 0.480278
+            "score": 0.477911
           },
           {
             "skill_id": "bosskuai-claude-code-setup",
-            "score": 0.315662
+            "score": 0.319877
           },
           {
             "skill_id": "bosskuai-cultural-worldbuilding",
-            "score": 0.315662
+            "score": 0.319877
           }
         ],
         "top1_hit": false,
@@ -5104,15 +5110,15 @@
         "top3": [
           {
             "skill_id": "animate",
-            "score": 21.911479
+            "score": 21.911235
           },
           {
             "skill_id": "review-animations",
-            "score": 10.215778
+            "score": 10.216782
           },
           {
             "skill_id": "animation-vocabulary",
-            "score": 9.053602
+            "score": 9.054606
           }
         ],
         "top1_hit": true,
@@ -5130,11 +5136,11 @@
           },
           {
             "skill_id": "animation-systems",
-            "score": 0.690734
+            "score": 0.690683
           },
           {
             "skill_id": "soft-skill",
-            "score": 0.607112
+            "score": 0.607237
           }
         ],
         "top1_hit": false,
@@ -5171,15 +5177,15 @@
         "top3": [
           {
             "skill_id": "bosskuai-web-performance",
-            "score": 17.420456
+            "score": 17.419516
           },
           {
             "skill_id": "bosskuai-react-development",
-            "score": 8.599863
+            "score": 8.601628
           },
           {
             "skill_id": "awwwards",
-            "score": 7.550365
+            "score": 7.5515
           }
         ],
         "top1_hit": true,
@@ -5188,20 +5194,20 @@
       "description_only": {
         "top1": {
           "skill_id": "add-shader-cursor-trail",
-          "score": 0.458593
+          "score": 0.457808
         },
         "top3": [
           {
             "skill_id": "add-shader-cursor-trail",
-            "score": 0.458593
+            "score": 0.457808
           },
           {
             "skill_id": "anatomy",
-            "score": 0.458593
+            "score": 0.457808
           },
           {
             "skill_id": "awwwards",
-            "score": 0.458593
+            "score": 0.457808
           }
         ],
         "top1_hit": false,
@@ -5242,11 +5248,11 @@
           },
           {
             "skill_id": "bosskuai-expo-react-native",
-            "score": 10.910076
+            "score": 10.88039
           },
           {
             "skill_id": "bosskuai-unified-notifications-ops",
-            "score": 7.299481
+            "score": 7.320657
           }
         ],
         "top1_hit": true,
@@ -5255,20 +5261,20 @@
       "description_only": {
         "top1": {
           "skill_id": "ask-sonner",
-          "score": 0.647358
+          "score": 0.646126
         },
         "top3": [
           {
             "skill_id": "ask-sonner",
-            "score": 0.647358
+            "score": 0.646126
           },
           {
             "skill_id": "bosskuai-expo-react-native",
-            "score": 0.610891
+            "score": 0.609595
           },
           {
             "skill_id": "pick-ui-library",
-            "score": 0.389109
+            "score": 0.390405
           }
         ],
         "top1_hit": true,
@@ -5300,20 +5306,20 @@
       "bossku": {
         "top1": {
           "skill_id": "sales-enablement",
-          "score": 25.466
+          "score": 25.519
         },
         "top3": [
           {
             "skill_id": "sales-enablement",
-            "score": 25.466459
+            "score": 25.518525
           },
           {
             "skill_id": "bosskuai-customer-discovery",
-            "score": 7.320109
+            "score": 7.362976
           },
           {
             "skill_id": "directory-submissions",
-            "score": 6.135025
+            "score": 6.135072
           }
         ],
         "top1_hit": true,
@@ -5322,20 +5328,20 @@
       "description_only": {
         "top1": {
           "skill_id": "cold-email",
-          "score": 0.657596
+          "score": 0.657614
         },
         "top3": [
           {
             "skill_id": "cold-email",
-            "score": 0.657596
+            "score": 0.657614
           },
           {
             "skill_id": "offers",
-            "score": 0.36089
+            "score": 0.360835
           },
           {
             "skill_id": "prospecting",
-            "score": 0.36089
+            "score": 0.360835
           }
         ],
         "top1_hit": false,
@@ -5367,20 +5373,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-sales-strategy",
-          "score": 19.742
+          "score": 19.738
         },
         "top3": [
           {
             "skill_id": "bosskuai-sales-strategy",
-            "score": 19.742255
+            "score": 19.737976
           },
           {
             "skill_id": "revops",
-            "score": 7.833091
+            "score": 7.837888
           },
           {
             "skill_id": "marketing-loops",
-            "score": 6.103796
+            "score": 6.098998
           }
         ],
         "top1_hit": true,
@@ -5389,20 +5395,20 @@
       "description_only": {
         "top1": {
           "skill_id": "revops",
-          "score": 0.510695
+          "score": 0.511187
         },
         "top3": [
           {
             "skill_id": "revops",
-            "score": 0.510695
+            "score": 0.511187
           },
           {
             "skill_id": "bosskuai-personal-growth-mentor",
-            "score": 0.489305
+            "score": 0.488813
           },
           {
             "skill_id": "bosskuai-xiaohongshu-specialist",
-            "score": 0.489305
+            "score": 0.488813
           }
         ],
         "top1_hit": false,
@@ -5443,11 +5449,11 @@
           },
           {
             "skill_id": "cold-email",
-            "score": 8.288555
+            "score": 8.288284
           },
           {
             "skill_id": "bosskuai-ui-demo",
-            "score": 8.169563
+            "score": 8.170378
           }
         ],
         "top1_hit": true,
@@ -5456,20 +5462,20 @@
       "description_only": {
         "top1": {
           "skill_id": "cold-email",
-          "score": 0.693995
+          "score": 0.693944
         },
         "top3": [
           {
             "skill_id": "cold-email",
-            "score": 0.693995
+            "score": 0.693944
           },
           {
             "skill_id": "bosskuai-email-ops",
-            "score": 0.357765
+            "score": 0.357719
           },
           {
             "skill_id": "bosskuai-legal-billing-time-tracking",
-            "score": 0.357765
+            "score": 0.357719
           }
         ],
         "top1_hit": false,
@@ -5501,20 +5507,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-lead-intelligence",
-          "score": 25.215
+          "score": 25.214
         },
         "top3": [
           {
             "skill_id": "bosskuai-lead-intelligence",
-            "score": 25.214514
+            "score": 25.213796
           },
           {
             "skill_id": "cold-email",
-            "score": 23.499724
+            "score": 23.501245
           },
           {
             "skill_id": "bosskuai-mailtrap-email-integration",
-            "score": 5.595901
+            "score": 5.597105
           }
         ],
         "top1_hit": true,
@@ -5523,20 +5529,20 @@
       "description_only": {
         "top1": {
           "skill_id": "cold-email",
-          "score": 0.386999
+          "score": 0.387067
         },
         "top3": [
           {
             "skill_id": "cold-email",
-            "score": 0.386999
+            "score": 0.387067
           },
           {
             "skill_id": "bosskuai-investor-outreach",
-            "score": 0.233877
+            "score": 0.233963
           },
           {
             "skill_id": "emails",
-            "score": 0.233877
+            "score": 0.233963
           }
         ],
         "top1_hit": false,
@@ -5573,20 +5579,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-investor-prep",
-          "score": 29.398
+          "score": 29.394
         },
         "top3": [
           {
             "skill_id": "bosskuai-investor-prep",
-            "score": 29.397501
+            "score": 29.394247
           },
           {
             "skill_id": "loop-budget",
-            "score": 3.539459
+            "score": 3.542871
           },
           {
             "skill_id": "bosskuai-database-engineering",
-            "score": 3.100618
+            "score": 3.082033
           }
         ],
         "top1_hit": true,
@@ -5595,20 +5601,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-regex-vs-llm-structured-text",
-          "score": 0.239653
+          "score": 0.236801
         },
         "top3": [
           {
             "skill_id": "bosskuai-regex-vs-llm-structured-text",
-            "score": 0.239653
+            "score": 0.236801
           },
           {
             "skill_id": "database-migrations",
-            "score": 0.235288
+            "score": 0.232426
           },
           {
             "skill_id": "bosskuai-gaussdb",
-            "score": 0.208243
+            "score": 0.209176
           }
         ],
         "top1_hit": false,
@@ -5645,15 +5651,15 @@
         "top3": [
           {
             "skill_id": "prospecting",
-            "score": 14.848878
+            "score": 14.849339
           },
           {
             "skill_id": "lead-magnets",
-            "score": 4.958437
+            "score": 4.960606
           },
           {
             "skill_id": "bosskuai-healthcare-customer-service",
-            "score": 4.763154
+            "score": 4.763482
           }
         ],
         "top1_hit": true,
@@ -5662,20 +5668,20 @@
       "description_only": {
         "top1": {
           "skill_id": "prospecting",
-          "score": 0.298315
+          "score": 0.298537
         },
         "top3": [
           {
             "skill_id": "prospecting",
-            "score": 0.298315
+            "score": 0.298537
           },
           {
             "skill_id": "bosskuai-lead-intelligence",
-            "score": 0.225456
+            "score": 0.225567
           },
           {
             "skill_id": "build-wireframe-scan-reveal",
-            "score": 0.186441
+            "score": 0.186606
           }
         ],
         "top1_hit": true,
@@ -5707,20 +5713,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-cybersecurity-risk",
-          "score": 20.497
+          "score": 20.494
         },
         "top3": [
           {
             "skill_id": "bosskuai-cybersecurity-risk",
-            "score": 20.497216
+            "score": 20.494175
           },
           {
             "skill_id": "bosskuai-django-security",
-            "score": 7.570865
+            "score": 7.568775
           },
           {
             "skill_id": "bosskuai-mybatis-patterns",
-            "score": 6.748014
+            "score": 6.747673
           }
         ],
         "top1_hit": true,
@@ -5729,20 +5735,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-django-security",
-          "score": 0.643743
+          "score": 0.64197
         },
         "top3": [
           {
             "skill_id": "bosskuai-django-security",
-            "score": 0.643743
+            "score": 0.64197
           },
           {
             "skill_id": "bosskuai-mybatis-patterns",
-            "score": 0.513481
+            "score": 0.513284
           },
           {
             "skill_id": "bosskuai-angular-developer",
-            "score": 0.472942
+            "score": 0.47293
           }
         ],
         "top1_hit": false,
@@ -5774,20 +5780,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-security-gate",
-          "score": 15.432
+          "score": 15.53
         },
         "top3": [
           {
             "skill_id": "bosskuai-security-gate",
-            "score": 15.432156
+            "score": 15.530173
           },
           {
             "skill_id": "customer-research",
-            "score": 5.505592
+            "score": 5.490815
           },
           {
             "skill_id": "bosskuai-cybersecurity-risk",
-            "score": 5.257045
+            "score": 5.277043
           }
         ],
         "top1_hit": true,
@@ -5796,20 +5802,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-security-gate",
-          "score": 0.539013
+          "score": 0.542948
         },
         "top3": [
           {
             "skill_id": "bosskuai-security-gate",
-            "score": 0.539013
+            "score": 0.542948
           },
           {
             "skill_id": "bosskuai-drupal-commerce",
-            "score": 0.191183
+            "score": 0.192037
           },
           {
             "skill_id": "bosskuai-product-verification",
-            "score": 0.191183
+            "score": 0.192037
           }
         ],
         "top1_hit": true,
@@ -5851,11 +5857,11 @@
         "top3": [
           {
             "skill_id": "bosskuai-security-gate",
-            "score": 15.614904
+            "score": 15.615211
           },
           {
             "skill_id": "dependency-triage",
-            "score": 10.629807
+            "score": 10.630422
           },
           {
             "skill_id": "graphify",
@@ -5868,20 +5874,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-security-gate",
-          "score": 0.474459
+          "score": 0.4745
         },
         "top3": [
           {
             "skill_id": "bosskuai-security-gate",
-            "score": 0.474459
+            "score": 0.4745
           },
           {
             "skill_id": "bosskuai-quarkus-security",
-            "score": 0.272213
+            "score": 0.272177
           },
           {
             "skill_id": "bosskuai-xr-immersive-developer",
-            "score": 0.253328
+            "score": 0.253323
           }
         ],
         "top1_hit": true,
@@ -5918,20 +5924,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-docker",
-          "score": 11.75
+          "score": 11.749
         },
         "top3": [
           {
             "skill_id": "bosskuai-docker",
-            "score": 11.750191
+            "score": 11.748737
           },
           {
             "skill_id": "bosskuai-aws-deployment",
-            "score": 8.499076
+            "score": 8.501192
           },
           {
             "skill_id": "bosskuai-agentic-e2e",
-            "score": 7.307192
+            "score": 7.309045
           }
         ],
         "top1_hit": true,
@@ -5940,20 +5946,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-bun-runtime",
-          "score": 0.317123
+          "score": 0.316061
         },
         "top3": [
           {
             "skill_id": "bosskuai-bun-runtime",
-            "score": 0.317123
+            "score": 0.316061
           },
           {
             "skill_id": "bosskuai-godot-gameplay-scripter",
-            "score": 0.317123
+            "score": 0.316061
           },
           {
             "skill_id": "bosskuai-ito-compute",
-            "score": 0.317123
+            "score": 0.316061
           }
         ],
         "top1_hit": false,
@@ -5990,20 +5996,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-nuxt-development",
-          "score": 18.5
+          "score": 18.499
         },
         "top3": [
           {
             "skill_id": "bosskuai-nuxt-development",
-            "score": 18.500275
+            "score": 18.499207
           },
           {
             "skill_id": "bosskuai-react-development",
-            "score": 9.952311
+            "score": 9.952667
           },
           {
             "skill_id": "vue-patterns",
-            "score": 6.314524
+            "score": 6.314168
           }
         ],
         "top1_hit": true,
@@ -6012,20 +6018,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-react-development",
-          "score": 0.621393
+          "score": 0.621465
         },
         "top3": [
           {
             "skill_id": "bosskuai-react-development",
-            "score": 0.621393
+            "score": 0.621465
           },
           {
             "skill_id": "bosskuai-lenis-smooth-scroll",
-            "score": 0.378607
+            "score": 0.378535
           },
           {
             "skill_id": "bosskuai-nuxt-development",
-            "score": 0.378607
+            "score": 0.378535
           }
         ],
         "top1_hit": false,
@@ -6057,20 +6063,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-laravel-development",
-          "score": 23.575
+          "score": 23.574
         },
         "top3": [
           {
             "skill_id": "bosskuai-laravel-development",
-            "score": 23.574689
+            "score": 23.574349
           },
           {
             "skill_id": "bosskuai-laravel-verification",
-            "score": 12.352396
+            "score": 12.351749
           },
           {
             "skill_id": "bosskuai-laravel-security",
-            "score": 11.515253
+            "score": 11.514233
           }
         ],
         "top1_hit": true,
@@ -6079,20 +6085,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-angular-developer",
-          "score": 0.642417
+          "score": 0.642464
         },
         "top3": [
           {
             "skill_id": "bosskuai-angular-developer",
-            "score": 0.642417
+            "score": 0.642464
           },
           {
             "skill_id": "bosskuai-dotnet-patterns",
-            "score": 0.642417
+            "score": 0.642464
           },
           {
             "skill_id": "bosskuai-fastapi-development",
-            "score": 0.642417
+            "score": 0.642464
           }
         ],
         "top1_hit": false,
@@ -6129,15 +6135,15 @@
         "top3": [
           {
             "skill_id": "bosskuai-expo-react-native",
-            "score": 25.985966
+            "score": 25.985634
           },
           {
             "skill_id": "animate-expo",
-            "score": 8.517952
+            "score": 8.516955
           },
           {
             "skill_id": "mcp-server-patterns",
-            "score": 5.619236
+            "score": 5.619188
           }
         ],
         "top1_hit": true,
@@ -6146,20 +6152,20 @@
       "description_only": {
         "top1": {
           "skill_id": "animate-expo",
-          "score": 0.354243
+          "score": 0.354207
         },
         "top3": [
           {
             "skill_id": "animate-expo",
-            "score": 0.354243
+            "score": 0.354207
           },
           {
             "skill_id": "bosskuai-expo-react-native",
-            "score": 0.354243
+            "score": 0.354207
           },
           {
             "skill_id": "bosskuai-react-development",
-            "score": 0.354243
+            "score": 0.354207
           }
         ],
         "top1_hit": false,
@@ -6196,15 +6202,15 @@
         "top3": [
           {
             "skill_id": "seo-audit",
-            "score": 25.295189
+            "score": 25.295386
           },
           {
             "skill_id": "ai-seo",
-            "score": 11.529365
+            "score": 11.529955
           },
           {
             "skill_id": "bosskuai-seo-geo",
-            "score": 11.195034
+            "score": 11.195623
           }
         ],
         "top1_hit": true,
@@ -6213,20 +6219,20 @@
       "description_only": {
         "top1": {
           "skill_id": "analytics",
-          "score": 0.536583
+          "score": 0.536509
         },
         "top3": [
           {
             "skill_id": "analytics",
-            "score": 0.536583
+            "score": 0.536509
           },
           {
             "skill_id": "aso",
-            "score": 0.536583
+            "score": 0.536509
           },
           {
             "skill_id": "bosskuai-prompt-optimizer",
-            "score": 0.536583
+            "score": 0.536509
           }
         ],
         "top1_hit": false,
@@ -6258,20 +6264,20 @@
       "bossku": {
         "top1": {
           "skill_id": "ads",
-          "score": 22.931
+          "score": 22.948
         },
         "top3": [
           {
             "skill_id": "ads",
-            "score": 22.931253
+            "score": 22.948065
           },
           {
             "skill_id": "bosskuai-mobile-app-release",
-            "score": 9.125758
+            "score": 9.163428
           },
           {
             "skill_id": "ad-creative",
-            "score": 7.146455
+            "score": 7.162459
           }
         ],
         "top1_hit": true,
@@ -6280,20 +6286,20 @@
       "description_only": {
         "top1": {
           "skill_id": "ads",
-          "score": 0.76068
+          "score": 0.758207
         },
         "top3": [
           {
             "skill_id": "ads",
-            "score": 0.76068
+            "score": 0.758207
           },
           {
             "skill_id": "ad-creative",
-            "score": 0.542652
+            "score": 0.540814
           },
           {
             "skill_id": "bosskuai-paid-acquisition-monetization",
-            "score": 0.542652
+            "score": 0.540814
           }
         ],
         "top1_hit": true,
@@ -6325,20 +6331,20 @@
       "bossku": {
         "top1": {
           "skill_id": "ai-seo",
-          "score": 23.925
+          "score": 23.839
         },
         "top3": [
           {
             "skill_id": "ai-seo",
-            "score": 23.924616
+            "score": 23.83942
           },
           {
             "skill_id": "bosskuai-seo-geo",
-            "score": 7.227241
+            "score": 7.232143
           },
           {
             "skill_id": "bosskuai-grounding",
-            "score": 6.562276
+            "score": 6.492258
           }
         ],
         "top1_hit": true,
@@ -6347,20 +6353,20 @@
       "description_only": {
         "top1": {
           "skill_id": "ai-seo",
-          "score": 0.741977
+          "score": 0.731857
         },
         "top3": [
           {
             "skill_id": "ai-seo",
-            "score": 0.741977
+            "score": 0.731857
           },
           {
-            "skill_id": "bosskuai-brand-discovery",
-            "score": 0.283507
+            "skill_id": "hairline-adopt",
+            "score": 0.522651
           },
           {
-            "skill_id": "bosskuai-dashboard-builder",
-            "score": 0.283507
+            "skill_id": "hairline-create",
+            "score": 0.522651
           }
         ],
         "top1_hit": true,
@@ -6392,20 +6398,20 @@
       "bossku": {
         "top1": {
           "skill_id": "launch",
-          "score": 33.701
+          "score": 33.706
         },
         "top3": [
           {
             "skill_id": "launch",
-            "score": 33.700644
+            "score": 33.706238
           },
           {
             "skill_id": "bosskuai-launch-commercialization",
-            "score": 8.762884
+            "score": 8.779034
           },
           {
             "skill_id": "directory-submissions",
-            "score": 8.691396
+            "score": 8.702671
           }
         ],
         "top1_hit": true,
@@ -6423,11 +6429,11 @@
           },
           {
             "skill_id": "directory-submissions",
-            "score": 0.806756
+            "score": 0.805042
           },
           {
             "skill_id": "events",
-            "score": 0.624967
+            "score": 0.625043
           }
         ],
         "top1_hit": true,
@@ -6459,20 +6465,20 @@
       "bossku": {
         "top1": {
           "skill_id": "copywriting",
-          "score": 21.814
+          "score": 21.853
         },
         "top3": [
           {
             "skill_id": "copywriting",
-            "score": 21.813966
+            "score": 21.852821
           },
           {
             "skill_id": "bosskuai-taste",
-            "score": 13.460626
+            "score": 13.51058
           },
           {
-            "skill_id": "hallmark",
-            "score": 9.867264
+            "skill_id": "copy-editing",
+            "score": 8.570481
           }
         ],
         "top1_hit": true,
@@ -6481,20 +6487,20 @@
       "description_only": {
         "top1": {
           "skill_id": "ad-creative",
-          "score": 0.758572
+          "score": 0.757821
         },
         "top3": [
           {
             "skill_id": "ad-creative",
-            "score": 0.758572
+            "score": 0.757821
           },
           {
             "skill_id": "copywriting",
-            "score": 0.758572
+            "score": 0.757821
           },
           {
             "skill_id": "product-proof-saas",
-            "score": 0.585343
+            "score": 0.586558
           }
         ],
         "top1_hit": false,
@@ -6536,15 +6542,15 @@
         "top3": [
           {
             "skill_id": "competitor-profiling",
-            "score": 22.062018
+            "score": 22.062479
           },
           {
             "skill_id": "competitors",
-            "score": 8.844794
+            "score": 8.844336
           },
           {
             "skill_id": "bosskuai-competitor-intelligence",
-            "score": 8.741694
+            "score": 8.741679
           }
         ],
         "top1_hit": true,
@@ -6553,20 +6559,20 @@
       "description_only": {
         "top1": {
           "skill_id": "competitor-profiling",
-          "score": 0.719463
+          "score": 0.719519
         },
         "top3": [
           {
             "skill_id": "competitor-profiling",
-            "score": 0.719463
+            "score": 0.719519
           },
           {
             "skill_id": "sales-enablement",
-            "score": 0.719463
+            "score": 0.719519
           },
           {
             "skill_id": "competitors",
-            "score": 0.529201
+            "score": 0.529149
           }
         ],
         "top1_hit": true,
@@ -6598,20 +6604,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-rigorous-code-review",
-          "score": 16.728
+          "score": 16.712
         },
         "top3": [
           {
             "skill_id": "bosskuai-rigorous-code-review",
-            "score": 16.728087
+            "score": 16.711675
           },
           {
             "skill_id": "pr-review-triage",
-            "score": 11.916975
+            "score": 11.904695
           },
           {
             "skill_id": "bosskuai-pr-check",
-            "score": 10.719268
+            "score": 10.715212
           }
         ],
         "top1_hit": true,
@@ -6620,20 +6626,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-codehealth-mcp",
-          "score": 0.526968
+          "score": 0.526643
         },
         "top3": [
           {
             "skill_id": "bosskuai-codehealth-mcp",
-            "score": 0.526968
+            "score": 0.526643
           },
           {
             "skill_id": "bosskuai-django-verification",
-            "score": 0.526968
+            "score": 0.526643
           },
           {
             "skill_id": "bosskuai-greptile-review-loop",
-            "score": 0.526968
+            "score": 0.526643
           }
         ],
         "top1_hit": false,
@@ -6670,20 +6676,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-rigorous-code-review",
-          "score": 18.45
+          "score": 18.444
         },
         "top3": [
           {
             "skill_id": "bosskuai-rigorous-code-review",
-            "score": 18.450073
+            "score": 18.443769
           },
           {
             "skill_id": "pr-review-triage",
-            "score": 8.250309
+            "score": 8.24272
           },
           {
             "skill_id": "receiving-code-review",
-            "score": 5.875472
+            "score": 5.867784
           }
         ],
         "top1_hit": true,
@@ -6691,25 +6697,25 @@
       },
       "description_only": {
         "top1": {
-          "skill_id": "bosskuai-rigorous-code-review",
-          "score": 0.350833
+          "skill_id": "bosskuai-project-flow-ops",
+          "score": 0.302381
         },
         "top3": [
           {
-            "skill_id": "bosskuai-rigorous-code-review",
-            "score": 0.350833
-          },
-          {
             "skill_id": "bosskuai-project-flow-ops",
-            "score": 0.303112
+            "score": 0.302381
           },
           {
             "skill_id": "bosskuai-codehealth-mcp",
-            "score": 0.216069
+            "score": 0.215181
+          },
+          {
+            "skill_id": "bosskuai-django-verification",
+            "score": 0.215181
           }
         ],
-        "top1_hit": true,
-        "top3_hit": true
+        "top1_hit": false,
+        "top3_hit": false
       },
       "automatic_selection": {
         "expected_mode": "model_primary",
@@ -6742,15 +6748,15 @@
         "top3": [
           {
             "skill_id": "bosskuai-rigorous-code-review",
-            "score": 8.604594
+            "score": 8.605289
           },
           {
             "skill_id": "animation-vocabulary",
-            "score": 6.956283
+            "score": 6.95685
           },
           {
             "skill_id": "bosskuai-agentic-e2e",
-            "score": 6.301179
+            "score": 6.301574
           }
         ],
         "top1_hit": true,
@@ -6759,20 +6765,20 @@
       "description_only": {
         "top1": {
           "skill_id": "copywriting",
-          "score": 0.422927
+          "score": 0.423863
         },
         "top3": [
           {
             "skill_id": "copywriting",
-            "score": 0.422927
+            "score": 0.423863
           },
           {
             "skill_id": "animation-vocabulary",
-            "score": 0.264026
+            "score": 0.263636
           },
           {
             "skill_id": "bosskuai-agentic-e2e",
-            "score": 0.264026
+            "score": 0.263636
           }
         ],
         "top1_hit": false,
@@ -6813,20 +6819,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-product-strategy",
-          "score": 21.997
+          "score": 22.005
         },
         "top3": [
           {
             "skill_id": "bosskuai-product-strategy",
-            "score": 21.997492
+            "score": 22.005413
           },
           {
             "skill_id": "brainstorming",
-            "score": 10.594703
+            "score": 10.57835
           },
           {
             "skill_id": "bosskuai-search-first",
-            "score": 9.638451
+            "score": 9.622098
           }
         ],
         "top1_hit": true,
@@ -6835,20 +6841,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-paid-acquisition-monetization",
-          "score": 0.524481
+          "score": 0.52539
         },
         "top3": [
           {
             "skill_id": "bosskuai-paid-acquisition-monetization",
-            "score": 0.524481
+            "score": 0.52539
           },
           {
             "skill_id": "bosskuai-healthcare-emr-patterns",
-            "score": 0.475519
+            "score": 0.47461
           },
           {
             "skill_id": "bosskuai-ml-engineering",
-            "score": 0.475519
+            "score": 0.47461
           }
         ],
         "top1_hit": false,
@@ -6880,20 +6886,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-product-strategy",
-          "score": 13.297
+          "score": 13.296
         },
         "top3": [
           {
             "skill_id": "bosskuai-product-strategy",
-            "score": 13.296544
+            "score": 13.296181
           },
           {
             "skill_id": "cro",
-            "score": 6.028631
+            "score": 6.028995
           },
           {
             "skill_id": "sales-enablement",
-            "score": 6.017527
+            "score": 6.01732
           }
         ],
         "top1_hit": true,
@@ -6902,20 +6908,20 @@
       "description_only": {
         "top1": {
           "skill_id": "copy-editing",
-          "score": 0.490543
+          "score": 0.49056
         },
         "top3": [
           {
             "skill_id": "copy-editing",
-            "score": 0.490543
+            "score": 0.49056
           },
           {
             "skill_id": "awwwards",
-            "score": 0.263682
+            "score": 0.263658
           },
           {
             "skill_id": "bosskuai-data-remediation",
-            "score": 0.263682
+            "score": 0.263658
           }
         ],
         "top1_hit": false,
@@ -6961,11 +6967,11 @@
         "top3": [
           {
             "skill_id": "bosskuai-product-strategy",
-            "score": 12.306862
+            "score": 12.306842
           },
           {
             "skill_id": "bosskuai-corporate-training-designer",
-            "score": 5.250084
+            "score": 5.24951
           },
           {
             "skill_id": "bosskuai-agent-introspection",
@@ -6978,20 +6984,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-corporate-training-designer",
-          "score": 0.227313
+          "score": 0.227267
         },
         "top3": [
           {
             "skill_id": "bosskuai-corporate-training-designer",
-            "score": 0.227313
+            "score": 0.227267
           },
           {
             "skill_id": "bosskuai-paid-acquisition-monetization",
-            "score": 0.227313
+            "score": 0.227267
           },
           {
             "skill_id": "competitor-profiling",
-            "score": 0.191717
+            "score": 0.191731
           }
         ],
         "top1_hit": false,
@@ -7033,15 +7039,15 @@
         "top3": [
           {
             "skill_id": "bosskuai-product-strategy",
-            "score": 19.204446
+            "score": 19.204439
           },
           {
             "skill_id": "bosskuai-search-first",
-            "score": 11.190765
+            "score": 11.186459
           },
           {
             "skill_id": "bosskuai-search-relevance",
-            "score": 8.497312
+            "score": 8.510274
           }
         ],
         "top1_hit": true,
@@ -7050,20 +7056,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-search-first",
-          "score": 0.576494
+          "score": 0.575672
         },
         "top3": [
           {
             "skill_id": "bosskuai-search-first",
-            "score": 0.576494
+            "score": 0.575672
           },
           {
             "skill_id": "events",
-            "score": 0.423506
+            "score": 0.424328
           },
           {
             "skill_id": "free-tools",
-            "score": 0.423506
+            "score": 0.424328
           }
         ],
         "top1_hit": false,
@@ -7095,20 +7101,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-product-strategy",
-          "score": 17.11
+          "score": 17.189
         },
         "top3": [
           {
             "skill_id": "bosskuai-product-strategy",
-            "score": 17.109922
+            "score": 17.188791
           },
           {
             "skill_id": "sales-enablement",
-            "score": 6.90986
+            "score": 6.938829
           },
           {
             "skill_id": "bosskuai-product-verification",
-            "score": 6.636036
+            "score": 6.547939
           }
         ],
         "top1_hit": true,
@@ -7117,20 +7123,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-product-strategy",
-          "score": 0.361274
+          "score": 0.359761
         },
         "top3": [
           {
             "skill_id": "bosskuai-product-strategy",
-            "score": 0.361274
+            "score": 0.359761
           },
           {
             "skill_id": "requesting-code-review",
-            "score": 0.361274
+            "score": 0.359761
           },
           {
             "skill_id": "bosskuai-drupal-commerce",
-            "score": 0.319363
+            "score": 0.320119
           }
         ],
         "top1_hit": true,
@@ -7163,20 +7169,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-rigorous-code-review",
-          "score": 6.808
+          "score": 6.821
         },
         "top3": [
           {
             "skill_id": "bosskuai-rigorous-code-review",
-            "score": 6.807653
+            "score": 6.821355
           },
           {
             "skill_id": "antislop-ui",
-            "score": 6.391406
+            "score": 6.356982
           },
           {
             "skill_id": "bosskuai-taste",
-            "score": 5.969443
+            "score": 5.975864
           }
         ],
         "top1_hit": true,
@@ -7185,20 +7191,20 @@
       "description_only": {
         "top1": {
           "skill_id": "ad-creative",
-          "score": 0.297504
+          "score": 0.297573
         },
         "top3": [
           {
             "skill_id": "ad-creative",
-            "score": 0.297504
+            "score": 0.297573
           },
           {
             "skill_id": "copywriting",
-            "score": 0.274992
+            "score": 0.275102
           },
           {
             "skill_id": "bosskuai-corporate-training-designer",
-            "score": 0.224166
+            "score": 0.224055
           }
         ],
         "top1_hit": false,
@@ -7289,20 +7295,20 @@
       "bossku": {
         "top1": {
           "skill_id": "receiving-code-review",
-          "score": 31.269
+          "score": 31.262
         },
         "top3": [
           {
             "skill_id": "receiving-code-review",
-            "score": 31.268597
+            "score": 31.261721
           },
           {
             "skill_id": "bosskuai-pr-check",
-            "score": 14.461282
+            "score": 14.459358
           },
           {
             "skill_id": "pr-review-triage",
-            "score": 13.010185
+            "score": 13.001386
           }
         ],
         "top1_hit": true,
@@ -7311,20 +7317,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-greptile-review-loop",
-          "score": 0.652472
+          "score": 0.652339
         },
         "top3": [
           {
             "skill_id": "bosskuai-greptile-review-loop",
-            "score": 0.652472
+            "score": 0.652339
           },
           {
             "skill_id": "bosskuai-pr-check",
-            "score": 0.652472
+            "score": 0.652339
           },
           {
             "skill_id": "pr-review-triage",
-            "score": 0.652472
+            "score": 0.652339
           }
         ],
         "top1_hit": false,
@@ -7356,20 +7362,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-diagnose-loop",
-          "score": 12.721
+          "score": 12.723
         },
         "top3": [
           {
             "skill_id": "bosskuai-diagnose-loop",
-            "score": 12.720886
+            "score": 12.722633
           },
           {
             "skill_id": "bosskuai-product-verification",
-            "score": 8.493239
+            "score": 8.427331
           },
           {
             "skill_id": "post-merge-scan",
-            "score": 6.295911
+            "score": 6.297658
           }
         ],
         "top1_hit": true,
@@ -7378,20 +7384,20 @@
       "description_only": {
         "top1": {
           "skill_id": "link-building",
-          "score": 0.589467
+          "score": 0.58911
         },
         "top3": [
           {
             "skill_id": "link-building",
-            "score": 0.589467
+            "score": 0.58911
           },
           {
             "skill_id": "bosskuai-drupal-commerce",
-            "score": 0.410533
+            "score": 0.41089
           },
           {
             "skill_id": "bosskuai-product-verification",
-            "score": 0.410533
+            "score": 0.41089
           }
         ],
         "top1_hit": false,
@@ -7428,20 +7434,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-tdd-loop",
-          "score": 19.938
+          "score": 19.926
         },
         "top3": [
           {
             "skill_id": "bosskuai-tdd-loop",
-            "score": 19.938478
+            "score": 19.92571
           },
           {
             "skill_id": "bosskuai-springboot-tdd",
-            "score": 8.608975
+            "score": 8.635274
           },
           {
-            "skill_id": "bosskuai-django-tdd",
-            "score": 7.608716
+            "skill_id": "bosskuai-laravel-tdd",
+            "score": 7.790193
           }
         ],
         "top1_hit": true,
@@ -7450,20 +7456,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-django-tdd",
-          "score": 0.437862
+          "score": 0.437049
         },
         "top3": [
           {
             "skill_id": "bosskuai-django-tdd",
-            "score": 0.437862
+            "score": 0.437049
           },
           {
             "skill_id": "bosskuai-laravel-tdd",
-            "score": 0.437862
+            "score": 0.437049
           },
           {
             "skill_id": "bosskuai-quarkus-tdd",
-            "score": 0.437862
+            "score": 0.437049
           }
         ],
         "top1_hit": false,
@@ -7495,20 +7501,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-token-saver",
-          "score": 19.371
+          "score": 19.325
         },
         "top3": [
           {
             "skill_id": "bosskuai-token-saver",
-            "score": 19.371159
+            "score": 19.325366
           },
           {
             "skill_id": "ai-seo",
-            "score": 6.974166
+            "score": 6.88258
           },
           {
             "skill_id": "i-have-adhd",
-            "score": 6.289086
+            "score": 6.197499
           }
         ],
         "top1_hit": true,
@@ -7517,20 +7523,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-token-saver",
-          "score": 0.361867
+          "score": 0.366834
         },
         "top3": [
           {
             "skill_id": "bosskuai-token-saver",
-            "score": 0.361867
+            "score": 0.366834
           },
           {
             "skill_id": "ai-seo",
-            "score": 0.276266
+            "score": 0.266332
           },
           {
             "skill_id": "bosskuai-brand-discovery",
-            "score": 0.276266
+            "score": 0.266332
           }
         ],
         "top1_hit": true,
@@ -7562,20 +7568,20 @@
       "bossku": {
         "top1": {
           "skill_id": "antislop",
-          "score": 14.926
+          "score": 14.996
         },
         "top3": [
           {
             "skill_id": "antislop",
-            "score": 14.926042
+            "score": 14.995791
           },
           {
             "skill_id": "audit-ai-design-slop",
-            "score": 11.368604
+            "score": 11.443283
           },
           {
             "skill_id": "antislop-ui",
-            "score": 9.173051
+            "score": 9.143578
           }
         ],
         "top1_hit": true,
@@ -7584,20 +7590,20 @@
       "description_only": {
         "top1": {
           "skill_id": "audit-ai-design-slop",
-          "score": 0.732916
+          "score": 0.732411
         },
         "top3": [
           {
             "skill_id": "audit-ai-design-slop",
-            "score": 0.732916
-          },
-          {
-            "skill_id": "no-ai-design-slop",
-            "score": 0.578748
+            "score": 0.732411
           },
           {
             "skill_id": "copy-editing",
-            "score": 0.57404
+            "score": 0.576632
+          },
+          {
+            "skill_id": "no-ai-design-slop",
+            "score": 0.576632
           }
         ],
         "top1_hit": false,
@@ -7634,20 +7640,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-ui-ux-design-to-code",
-          "score": 20.188
+          "score": 20.178
         },
         "top3": [
           {
             "skill_id": "bosskuai-ui-ux-design-to-code",
-            "score": 20.188108
+            "score": 20.178033
           },
           {
             "skill_id": "redesign-skill",
-            "score": 8.532214
+            "score": 8.604758
           },
           {
             "skill_id": "antislop-ui",
-            "score": 8.256493
+            "score": 8.173874
           }
         ],
         "top1_hit": true,
@@ -7656,20 +7662,20 @@
       "description_only": {
         "top1": {
           "skill_id": "bosskuai-prediction-market-oracle-research",
-          "score": 0.446167
+          "score": 0.438983
         },
         "top3": [
           {
             "skill_id": "bosskuai-prediction-market-oracle-research",
-            "score": 0.446167
+            "score": 0.438983
+          },
+          {
+            "skill_id": "unslop",
+            "score": 0.438983
           },
           {
             "skill_id": "bosskuai-dashboard-builder",
-            "score": 0.439581
-          },
-          {
-            "skill_id": "bosskuai-defi-amm-security",
-            "score": 0.393309
+            "score": 0.434304
           }
         ],
         "top1_hit": false,
@@ -7701,20 +7707,20 @@
       "bossku": {
         "top1": {
           "skill_id": "bosskuai-ui-ux-design-to-code",
-          "score": 13.086
+          "score": 13.146
         },
         "top3": [
           {
             "skill_id": "bosskuai-ui-ux-design-to-code",
-            "score": 13.086369
+            "score": 13.145673
           },
           {
             "skill_id": "image",
-            "score": 6.514045
+            "score": 6.539827
           },
           {
             "skill_id": "bosskuai-react-development",
-            "score": 4.634896
+            "score": 4.597977
           }
         ],
         "top1_hit": true,
@@ -7723,20 +7729,20 @@
       "description_only": {
         "top1": {
           "skill_id": "image",
-          "score": 0.490515
+          "score": 0.496632
         },
         "top3": [
           {
             "skill_id": "image",
-            "score": 0.490515
+            "score": 0.496632
           },
           {
-            "skill_id": "graphify",
-            "score": 0.326672
+            "skill_id": "unslop",
+            "score": 0.377679
           },
           {
             "skill_id": "audit-ai-design-slop",
-            "score": 0.319546
+            "score": 0.32702
           }
         ],
         "top1_hit": false,
@@ -7768,20 +7774,20 @@
       "bossku": {
         "top1": {
           "skill_id": "brandkit",
-          "score": 28.359
+          "score": 28.367
         },
         "top3": [
           {
             "skill_id": "brandkit",
-            "score": 28.358518
+            "score": 28.36679
           },
           {
             "skill_id": "logo-design",
-            "score": 9.473738
+            "score": 9.319956
           },
           {
             "skill_id": "image",
-            "score": 6.048298
+            "score": 6.057011
           }
         ],
         "top1_hit": true,
@@ -7790,24 +7796,24 @@
       "description_only": {
         "top1": {
           "skill_id": "logo-design",
-          "score": 0.725165
+          "score": 0.718588
         },
         "top3": [
           {
             "skill_id": "logo-design",
-            "score": 0.725165
+            "score": 0.718588
           },
           {
             "skill_id": "scroll-world",
-            "score": 0.626918
+            "score": 0.635028
           },
           {
-            "skill_id": "brandkit",
-            "score": 0.54009
+            "skill_id": "21st-ui",
+            "score": 0.591402
           }
         ],
         "top1_hit": false,
-        "top3_hit": true
+        "top3_hit": false
       },
       "automatic_selection": {
         "expected_mode": "model_primary",

@@ -11,10 +11,11 @@ Automatically save useful verified decisions, plans, project facts, and lessons 
 
 Run `bossku memory-path --project <actual-project-root>` and read relevant kind files from the returned `memory_dir`. Start with a non-empty handoff.md when continuing unfinished work.
 Storage comes from ~/.bosskuai/config.json:
-- `memory_storage: "obsidian"`: canonical notes live directly under `<obsidian_vault>/BosskuAI/<project-name>/` (a configured root or git repo; clones and worktrees share their repo's folder; any other folder saves to `BosskuAI/_other-notes/`; `BosskuAI/Index.md` says what each folder holds). No memory or sync state is written inside the repo. Obsidian edits are authoritative.
+- `memory_storage: "obsidian"`: canonical notes live under `<vault>/<vault_folder>/<project>/`. Configured roots and git repos get their own folders. Clones and worktrees share their repo's folder. Other folders save to `<vault>/<vault_folder>/_other-notes/`. No memory or sync state is written inside the repo. Obsidian edits are authoritative.
 - `memory_storage: "repo"` (legacy default when unset): repo Markdown is exported one way to the vault.
 Configure vault storage with `bossku install --vault <existing-vault-path> --memory-storage obsidian`.
-The vault must exist outside the code repo. If unavailable, report the failed save; never fall back to repo storage. If `remember` says a memory directory belongs to another project, the note was not written: report it, and do not write the note by hand or edit `memory_project_namespaces` in `~/.bosskuai/config.json` without the user's yes.
+Install and update default to `Projects`, merge legacy project notes and archive their originals. Preview with `bossku update --dry-run`. Run `bossku memory-path --project <actual-project-root>` to print the resolved path.
+The vault must exist outside the repo or be a direct child listed in its top-level `.gitignore`. If unavailable, report the failed save; never fall back to repo storage. If `remember` says a memory directory belongs to another project, the note was not written: report it, and do not write the note by hand or edit `memory_project_namespaces` in `~/.bosskuai/config.json` without the user's yes.
 
 ## Automatic workflow
 
@@ -26,7 +27,8 @@ The vault must exist outside the code repo. If unavailable, report the failed sa
 
 | Kind | File | Content |
 |---|---|---|
-| project | project.md | Stack, constraints, source-of-truth files |
+| project | README.md | Project overview, constraints, source-of-truth files |
+| manual | stack.md, features.md, architecture.md, sop.md | Exact versions, supported features, components and procedures |
 | decision | decisions.md | Verified choices and reasons |
 | plan | plans.md | Compact actionable plans |
 | learning | learnings.md | Verified lessons and outcomes |
@@ -44,7 +46,7 @@ Codex hooks still require the host's normal one-time interactive trust approval.
 - Save only verified facts and explicit user decisions; skip trivial chatter and duplicates.
 - Never store secrets, customer data, raw prompts, transcripts, logs, or speculation as fact.
 - Link source files instead of copying them. Append dated corrections to stale notes.
-- Preserve existing vault content. Legacy notes require an explicit lossless migration; ordinary sync must not overwrite vault notes with repo copies.
+- Preserve existing vault content. Install and update handle legacy migration. Ordinary sync must preserve vault edits.
 - Optional Hindsight integrations must respect the configured canonical directory.
 - Report actual save status when the task concerns memory; avoid memory-status noise on other tasks.
 

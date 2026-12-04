@@ -11,7 +11,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { emit, errorText, isMain, isOff, logEvent, readStdinJson, segments, toPosix } from "./_lib.mjs";
+import { emit, errorText, isMain, isOff, logEvent, readStdinJson, segments, toPosix, executableLookup } from "./_lib.mjs";
 
 // `git -C dir -c k=v --no-pager <verb>`: global options sit between git and the verb and hide it from RULES.
 const GIT_GLOBAL = /\bgit((?:\s+(?:-C\s+(?:"[^"]*"|'[^']*'|\S+)|-c\s+(?:"[^"]*"|'[^']*'|\S+)|--no-pager|--git-dir(?:=|\s+)\S+|--work-tree(?:=|\s+)\S+|-P|--paginate))+)\s+/gi;
@@ -262,15 +262,18 @@ export function isSecretFile(file, read = readHead) {
   return text === null ? rule.unreadable : rule.content.test(text);
 }
 
-// git's own answer as text, or null on any failure (no git, not a repo, timeout): every caller fails open on null.
+// git's own answer as text, or null on any failure (no git, not a repo, timeout).
 // One budget per hook call keeps all lookups inside the 10 s hook timeout.
-function budgetedGit(totalMs = 6000) {
+function budgetedGit(workspace, totalMs = 6000) {
+  const lookup = executableLookup(workspace);
   const end = Date.now() + totalMs;
   return (args, cwd) => {
     const left = end - Date.now();
     if (left < 250) return null;
     try {
-      return execFileSync("git", args, {
+      const executable = lookup("git", cwd);
+      if (!executable) return null;
+      return execFileSync(executable, ["-c", "core.fsmonitor=false", ...args], {
         cwd, encoding: "utf8", timeout: Math.min(2500, left), maxBuffer: 256 * 1024 * 1024,
         stdio: ["ignore", "pipe", "ignore"], windowsHide: true,
       });
@@ -279,10 +282,7 @@ function budgetedGit(totalMs = 6000) {
     }
   };
 }
-const nulList = (text) => (text ? text.split("\0").filter(Boolean) : []);
-
-const rawWords = (s) => String(s).match(/"[^"]*"|'[^']*'|\S+/g) || [];
-const shellWords = (s) => rawWords(s).map(unquote);
+const nulList = (text) => text.split("\0").filter(Boolean);
 
 // Git Bash spells C:\x as /c/x (Cygwin as /cygdrive/c/x); Node on Windows would read that as \c\x on this drive.
 export function nativePath(p) {
@@ -293,15 +293,14 @@ export function nativePath(p) {
 const resolveDir = (base, p) => path.resolve(base, nativePath(HOME_TOKEN.test(p) && HOME ? p.replace(HOME_TOKEN, HOME) : p));
 
 // `cd x`, `cd /d x`, `Set-Location -Path x`, `pushd x`: the folder, or null when it cannot be known (`cd "$(...)"`).
-const CD_RE = /^(?:cd|chdir|pushd|Set-Location|sl)(?=\s|$)(.*)$/i;
-function cdTarget(rest) {
-  for (const raw of rawWords(rest)) {
+const CD_RE = /^(?:cd|chdir|pushd|Set-Location|sl)$/i;
+function cdTarget(words) {
+  for (const raw of words) {
     if (/^\d*[<>]|^&>/.test(raw)) break; // a redirection ends the arguments
     if (raw === "-") return null; // `cd -`: the previous folder
     if (/^(?:\/d|-(?:Path|LiteralPath|L|P|e|@)|--)$/i.test(raw)) continue;
-    const word = unquote(raw);
-    if (!HOME_TOKEN.test(word) && /[$`%]/.test(raw.startsWith("'") ? "" : raw)) return null;
-    return word;
+    if (!HOME_TOKEN.test(raw) && /[$`%]/.test(raw)) return null;
+    return raw;
   }
   return "~";
 }
@@ -309,21 +308,18 @@ function cdTarget(rest) {
 // Where git would run for this segment: the folder from `cd` earlier on the line, then `git -C x`. `--git-dir` and
 // `--work-tree` are passed through as they are. `base` is the folder ls-files paths are relative to: the work tree
 // when the command runs outside it, else the folder git runs in.
-function gitContext(seg, dir) {
-  const m = seg.match(/\bgit((?:\s+(?:-C\s+(?:"[^"]*"|'[^']*'|\S+)|-c\s+(?:"[^"]*"|'[^']*'|\S+)|--no-pager|--git-dir(?:=|\s+)\S+|--work-tree(?:=|\s+)\S+|-P|--paginate))*)\s+(?:add|commit)\b/i);
+function gitContext(words, dir) {
   const pre = [];
   let workTree = null;
-  if (m) {
-    const words = shellWords(m[1]);
-    for (let i = 0; i < words.length; i++) {
-      const w = words[i];
-      const opt = /^--(git-dir|work-tree)(?:=(.*))?$/s.exec(w);
-      if (w === "-C" && words[i + 1]) dir = resolveDir(dir, words[++i]);
-      else if (opt && (opt[2] !== undefined || words[i + 1])) {
-        const value = nativePath(opt[2] !== undefined ? opt[2] : words[++i]);
-        pre.push(`--${opt[1]}=${value}`);
-        if (opt[1] === "work-tree") workTree = path.resolve(dir, value);
-      }
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    const opt = /^--(git-dir|work-tree)(?:=(.*))?$/s.exec(w);
+    if (w === "-c" || w === "--namespace" || w === "--config-env") { i++; continue; }
+    if (w === "-C" && words[i + 1]) dir = resolveDir(dir, words[++i]);
+    else if (opt && (opt[2] !== undefined || words[i + 1])) {
+      const value = nativePath(opt[2] !== undefined ? opt[2] : words[++i]);
+      pre.push(`--${opt[1]}=${value}`);
+      if (opt[1] === "work-tree") workTree = path.resolve(dir, value);
     }
   }
   const inside = workTree && (dir === workTree || dir.toLowerCase().startsWith(workTree.toLowerCase() + path.sep));
@@ -332,16 +328,17 @@ function gitContext(seg, dir) {
 
 // `git add` and `git commit` that would put a credential file into history. Only files that become tracked count:
 // a file the repo already tracks is not a new leak, and a fixture that is already committed stays editable.
-const ADD_RE = new RegExp(`^${WRAP}git\\s+add(?![-\\w])(.*)$`, "i");
-const COMMIT_RE = new RegExp(`^${WRAP}git\\s+commit(?![-\\w])(.*)$`, "i");
-
-function secretCommit(bare, seg, dir, git) {
-  const add = bare.match(ADD_RE);
-  if (add) {
+function secretCommit(verb, args, globals, dir, inspect) {
+  const git = (args, cwd) => {
+    const text = inspect(args, cwd);
+    if (typeof text !== "string") throw new Error("incomplete Git inspection");
+    return text;
+  };
+  if (verb === "add") {
     const opts = [];
     const specs = [];
     let endOfOpts = false;
-    for (const w of shellWords(add[1])) {
+    for (const w of args) {
       if (!endOfOpts && w === "--") endOfOpts = true;
       else if (!endOfOpts && w.startsWith("-")) opts.push(w);
       else specs.push(w);
@@ -350,7 +347,8 @@ function secretCommit(bare, seg, dir, git) {
     if (has("--dry-run", "n")) return null;
     // -u stages tracked files only; -p, -i and -e only edit hunks of tracked files.
     if (!has("--all", "A") && (has("--update", "u") || has("--patch", "p") || has("--interactive", "i") || has("--edit", "e"))) return null;
-    const ctx = gitContext(seg, dir);
+    if (dir === null) throw new Error("unknown Git directory");
+    const ctx = gitContext(globals, dir);
     const readHere = (f) => readHead(path.resolve(ctx.base, nativePath(f)));
     const named = specs.filter((s) => !/[*?[]/.test(s) && isSecretFile(s, readHere));
     if (named.length) {
@@ -366,9 +364,14 @@ function secretCommit(bare, seg, dir, git) {
     const hits = nulList(git(list, ctx.dir)).filter((f) => isSecretFile(f, readHere));
     return hits.length ? { files: hits, staged: false } : null;
   }
-  const commit = bare.match(COMMIT_RE);
-  if (commit && !rawWords(commit[1]).includes("--dry-run")) {
-    const ctx = gitContext(seg, dir);
+  if (verb === "commit") {
+    // A commit message, option value or filename can itself be "--dry-run".
+    for (let i = 0; i < args.length && args[i] !== "--"; i++) {
+      if (args[i] === "--dry-run") return null;
+      if (/^(?:-[a-zA-Z]*[mFCct]|--(?:message|file|reuse-message|reedit-message|template|author|date|cleanup|fixup|squash|trailer|pathspec-from-file))$/.test(args[i])) i++;
+    }
+    if (dir === null) throw new Error("unknown Git directory");
+    const ctx = gitContext(globals, dir);
     // diff --name-only prints paths from the repo root, and `:path` reads that path from the index.
     const readStaged = (f) => git([...ctx.pre, "cat-file", "-p", `:${f}`], ctx.dir);
     const added = nulList(git([...ctx.pre, "diff", "--cached", "--name-only", "--diff-filter=A", "-z"], ctx.dir));
@@ -387,27 +390,21 @@ function moveTo(here, to) {
 }
 
 // `cwd` is the project, used to judge deletes. `dir` is where the commands run after a `cd` on the line, used only
-// for git lookups; null means unknown, and then git add/commit are not looked up (fail-open). `git` runs git (a
+// for git lookups; null means the target directory is unknown. `git` runs git (a
 // parameter so tests can stand in for it).
-export function judge(command, cwd, git = budgetedGit(), dir = cwd) {
+export function judge(command, cwd, git = budgetedGit(cwd), dir = cwd) {
+  return rawDeny(command, cwd) || wordDeny(command, cwd, git, dir === undefined ? process.cwd() : dir);
+}
+
+function rawDeny(command, cwd) {
   const whole = String(command || "");
   for (const rule of WHOLE_LINE_RULES) {
     if (rule.re.test(whole)) return { rule: whole.trim().slice(0, 160), why: rule.why };
   }
-  let here = dir === null ? null : dir || cwd || process.cwd();
   for (const seg of segments(command)) {
-    const cd = seg.match(CD_RE);
-    if (cd) here = moveTo(here, cdTarget(cd[1]));
     const bare = seg.replace(GIT_GLOBAL, "git "); // RULES see the verb; rmTargets keeps the raw text
     for (const rule of RULES) {
       if (rule.re.test(bare)) return { rule: seg, why: rule.why };
-    }
-    const secrets = here === null ? null : secretCommit(bare, seg, here, git);
-    if (secrets) {
-      const { files, staged } = secrets;
-      const shown = files.slice(0, 3).join(", ") + (files.length > 3 ? ` (+${files.length - 3} more)` : "");
-      const fix = staged ? "unstage with `git rm --cached <file>` and add it to .gitignore" : "add it to .gitignore";
-      return { rule: seg, why: `would commit credential file(s) ${shown}; ${fix}, or let the user run it if the file holds no secret` };
     }
     const targets = rmTargets(seg) || findTargets(seg);
     if (targets) {
@@ -417,16 +414,11 @@ export function judge(command, cwd, git = budgetedGit(), dir = cwd) {
     const nested = seg.match(NESTED);
     if (nested) {
       const body = nested[1].replace(/^["']/, "").replace(/["']$/, "");
-      const hit = judge(body, cwd, git, here);
+      const hit = rawDeny(body, cwd);
       if (hit) return { rule: seg, why: hit.why };
-      // `bash -c "cd sub && git add ."` is split at the && above, so its cd carries into the segments after it, but
-      // only while the body's quote is still open: `bash -c "cd x" && git add .` runs the git add where it started.
-      const quote = /^["']/.exec(nested[1]);
-      const innerCd = quote && !nested[1].includes(quote[0], 1) && body.match(CD_RE);
-      if (innerCd) here = moveTo(here, cdTarget(innerCd[1]));
     }
   }
-  return wordDeny(command, cwd);
+  return null;
 }
 
 // The simple commands of a command line, each as its words. Splits at unquoted ; & && || | ( ) { } and line breaks; a
@@ -702,14 +694,27 @@ const DELETERS = new Set(["rm", "remove-item", "ri", "rd", "rmdir", "del", "eras
 // backslashes are gone, git global options are skipped, and a delete behind a run wrapper is found. A rule must match
 // at the program word, and a word that held spaces counts as one opaque argument, so quoted text that mentions a
 // command is not that command.
-function wordDeny(command, cwd, depth = 0) {
+function wordDeny(command, cwd, git, dir, depth = 0) {
+  let unknown = null;
   for (const words of commands(command)) {
     const p = parseCommand(words);
     if (!p) continue;
+    if (CD_RE.test(p.tool)) dir = moveTo(dir, cdTarget(p.args));
     let run = [p.tool, ...p.args];
     if (p.tool === "git") {
       let k = 1;
       for (; k < run.length && run[k].length > 1 && run[k].startsWith("-"); k++) if (GIT_VALUE_OPTS.test(run[k])) k++;
+      try {
+        const secrets = secretCommit(run[k]?.toLowerCase(), run.slice(k + 1), run.slice(1, k), dir, git);
+        if (secrets) {
+          const { files, staged } = secrets;
+          const shown = files.slice(0, 3).join(", ") + (files.length > 3 ? ` (+${files.length - 3} more)` : "");
+          const fix = staged ? "unstage with `git rm --cached <file>` and add it to .gitignore" : "add it to .gitignore";
+          return { rule: words.join(" "), why: `would commit credential file(s) ${shown}; ${fix}, or let the user run it if the file holds no secret` };
+        }
+      } catch {
+        unknown ??= { decision: "ask", rule: words.join(" "), kind: "staging-unknown", why: "Git staging could not be checked; manually review the files before approving" };
+      }
       run = ["git", ...run.slice(k)];
     }
     const line = run.map((w) => (/\s/.test(w) ? "ARG" : w.replace(/\\/g, ""))).join(" ");
@@ -729,10 +734,11 @@ function wordDeny(command, cwd, depth = 0) {
       break;
     }
     const inner = depth < 3 ? innerLine(p) : null;
-    const hit = inner && wordDeny(inner, cwd, depth + 1);
-    if (hit) return hit;
+    const hit = inner && wordDeny(inner, cwd, git, dir, depth + 1);
+    if (hit?.decision === "ask") unknown ??= hit;
+    else if (hit) return hit;
   }
-  return null;
+  return unknown;
 }
 
 export const DENY_ADVICE =
@@ -749,6 +755,7 @@ export const ASK_ADVICE =
 export function decide(command, cwd) {
   if (!command || isOff("BOSSKU_GUARD")) return null;
   const hit = judge(command, cwd);
+  if (hit?.decision === "ask") return { ...hit, reason: `BosskuAI guard: ${hit.why}.` };
   if (hit) return { decision: "deny", ...hit, reason: `BosskuAI guard denied: ${hit.rule}  (${hit.why}). ${DENY_ADVICE}` };
   if (isOff("BOSSKU_GUARD_ASK")) return null;
   const ask = askFor(command);
@@ -765,6 +772,7 @@ export const CODEX_ASK_ADVICE =
 
 // The text for a host that can only refuse: a deny keeps its reason, an ask says it was refused for want of a prompt.
 export function refusal(verdict) {
+  if (verdict.decision === "ask" && verdict.kind === "staging-unknown") return verdict.reason + " This host cannot request approval; review and run the command manually.";
   return verdict.decision === "ask" ? `BosskuAI guard: ${verdict.rule}  (${verdict.why}). ${CODEX_ASK_ADVICE}` : verdict.reason;
 }
 

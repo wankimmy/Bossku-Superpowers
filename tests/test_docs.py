@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import re
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -77,20 +78,16 @@ class InstructionFileTests(unittest.TestCase):
         for path in sorted((ROOT / "agents").glob("*.md")):
             text = path.read_text(encoding="utf-8")
             self.assertNotIn("[BOSSKUAI]", text, path.name)
-            if "bossku-superpowers" in text:
-                self.assertEqual(block, header_block(f"agents/{path.name}"), path.name)
+            self.assertEqual(text.count("Voice and prefix: see global rules"), 1, path.name)
+            self.assertNotIn("bossku-superpowers", text, path.name)
+            self.assertNotIn("Default voice:", text, path.name)
         self.assertIn("or none", block)
-        hook = ROOT / "hooks" / "session-start.mjs"
-        if hook.is_file():
-            hook_text = hook.read_text(encoding="utf-8")
-            self.assertIn("bossku-superpowers", hook_text)
-            self.assertIn("or none", hook_text)
-            self.assertIn("Never name a skill you did not load", hook_text)
+        self.assertIn("project notes are in context (hook or read)", read("AGENTS.md"))
 
-    def test_agents_md_links_every_agent_contract(self):
-        text = read("AGENTS.md")
+    def test_agents_md_names_every_agent_contract(self):
+        line = next(line for line in read("AGENTS.md").splitlines() if line.startswith("Contracts in "))
         for path in sorted((ROOT / "agents").glob("*.md")):
-            self.assertIn(f"(agents/{path.name})", text)
+            self.assertRegex(line, rf"\b{path.stem}\b")
 
     def test_memory_save_rule_is_stated_once_per_file(self):
         for rel in ("AGENTS.md", ".cursor/rules/bosskuai.mdc"):
@@ -98,8 +95,34 @@ class InstructionFileTests(unittest.TestCase):
             with self.subTest(rel=rel):
                 self.assertEqual(text.lower().count("automatically save"), 1)
                 self.assertNotIn("## Automatic vault memory", text)
-                for clause in ("handoffs", "memory_project_roots", "Never store secrets", "transcripts"):
+                handoff = "handoff.md" if rel == "AGENTS.md" else "handoffs"
+                for clause in (handoff, "memory_project_roots", "Never store secrets", "transcripts"):
                     self.assertTrue(clause in text, f"unique memory clause dropped: {clause}")
+
+    def test_global_copy_keeps_one_voice_and_memory_section(self):
+        from bossku.install import AUTO_MEMORY_BLOCK, DEFAULT_VOICE_BLOCK, install_auto_memory_instructions
+        from bossku.rules_copy import render_rules_copy
+
+        original = "\ufeff" + render_rules_copy(ROOT) + "\n\n## Machine default\n\n" + (
+            "Bossku Superpowers is on by default in every session. The canonical rules are /repo/AGENTS.md."
+            " Read that file for the latest rules before meaningful work.\n\n"
+        ) + AUTO_MEMORY_BLOCK + "\n\n" + DEFAULT_VOICE_BLOCK + "\n\nKeep my project glossary.\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            path = home / ".claude/CLAUDE.md"
+            path.parent.mkdir()
+            path.write_text(original, encoding="utf-8")
+            install_auto_memory_instructions(home)
+            text = path.read_text(encoding="utf-8")
+            self.assertTrue(text.startswith("\ufeff"))
+            self.assertEqual(text.count("Default voice:"), 1)
+            self.assertEqual(text.count("## Memory\n"), 1)
+            self.assertNotIn("bosskuai:voice:start", text)
+            self.assertNotIn("bosskuai:memory:start", text)
+            self.assertNotIn("Read that file", text)
+            self.assertIn("Keep my project glossary.", text)
+            install_auto_memory_instructions(home)
+            self.assertEqual(path.read_text(encoding="utf-8"), text)
 
     def test_agents_md_keeps_a_small_managed_block_for_doctor(self):
         text = read("AGENTS.md")

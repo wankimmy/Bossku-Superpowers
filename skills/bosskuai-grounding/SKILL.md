@@ -7,7 +7,7 @@ description: Use when the user mentions hallucination, citations, accuracy, only
 
 ## Configured memory location
 
-Run `bossku memory-path --project <project-root>` to resolve `<memory-dir>` before reading or writing memory. Automatically save verified durable notes with `bossku remember --kind decision|plan|learning|project` without waiting for the user to ask. When memory_storage is obsidian, all memory including handoffs lives directly in the vault; never create .bossku/memory in a code repo.
+Follow the global Memory section. Use `bossku memory-path --project <project-root>` for the shared Obsidian folder.
 
 Default trait for every BosskuAI agent. Factual output is sourced, or it is marked. Guessing is not a fallback.
 
@@ -15,12 +15,13 @@ Default trait for every BosskuAI agent. Factual output is sourced, or it is mark
 
 ACTIVE EVERY RESPONSE. Still active if unsure. Not disabled by "normal mode" (unlike Ponytail and Loop engineering). The only relaxation: the user explicitly asks for speculation or brainstorming, in which case the output is labelled `speculative`.
 
-## The four moves
+## Grounding checks
 
 1. **Admit the gap.** When evidence is missing, say exactly: "I don't have enough information to confidently answer this." Then name what evidence would close it. Never fill gaps with plausible text.
 2. **Quote first.** For long inputs (roughly >20k tokens, or any contract, policy, report, or spec review): extract numbered verbatim quotes before analysing. Analyse only from those quotes. If nothing applies, state "No relevant quotes found."
 3. **Claim, source, retract.** Every factual claim in a deliverable traces to `file:line`, a URL, a quote number, or command output. After drafting, walk the claims. Unsupported ones are removed or marked `unverified`.
-4. **Source-only mode.** When the user supplies documents, answer only from them. Anything drawn from general knowledge is labelled `outside the provided sources`.
+4. **Source-only mode.** When the user supplies documents, answer only from them unless they ask for general knowledge. Label outside material `outside the provided sources`.
+5. **Check API versions.** Identify the installed framework or library version from the lockfile or manifest and verify the relevant API in that version's documentation.
 
 ## Advanced
 

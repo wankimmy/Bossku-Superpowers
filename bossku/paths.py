@@ -1,7 +1,13 @@
 from __future__ import annotations
 
 import os
+import re
+import shutil
+import stat
+import tempfile
+from contextlib import suppress
 from pathlib import Path
+from unicodedata import category
 
 
 MANAGED_SKILL_PREFIX = "bosskuai-"
@@ -29,6 +35,25 @@ def user_config_dir(home: Path | None = None) -> Path:
 
 def user_config_path(home: Path | None = None) -> Path:
     return user_config_dir(home) / "config.json"
+
+
+def atomic_write_bytes(path: Path, data: bytes) -> None:
+    """Replace a config via a unique sibling, preserving dotfile symlinks and existing permissions."""
+    target = path.resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    file = tempfile.NamedTemporaryFile(dir=target.parent, prefix=f".{target.name}.", suffix=".tmp", delete=False)
+    scratch = Path(file.name)
+    try:
+        with file:
+            file.write(data)
+        if target.exists():
+            shutil.copymode(target, scratch)
+        os.replace(scratch, target)
+    except OSError:
+        with suppress(OSError):
+            scratch.chmod(stat.S_IWRITE | stat.S_IREAD)
+            scratch.unlink()
+        raise
 
 
 def library_dir(home: Path | None = None) -> Path:
@@ -64,14 +89,66 @@ def project_memory_dir(project: Path) -> Path:
     return project_meta_dir(project) / "memory"
 
 
-def vault_export_dir(vault: Path, project_name: str) -> Path:
+def vault_folder_name(cfg: dict) -> str:
+    """Read the configured folder name, keeping the legacy default for older configs."""
+    name = cfg.get("vault_folder", "BosskuAI")
+    if not _valid_segment(name) or name.startswith("."):
+        raise ValueError("vault_folder must be a single valid folder name without a leading dot")
+    return name
+
+
+def vault_base_dir(vault: Path, cfg: dict) -> Path:
+    root = vault.resolve()
+    base = root / vault_folder_name(cfg)
+    if ensure_inside(base, root) == root:
+        raise ValueError("vault_folder must resolve to a folder inside the Obsidian vault")
+    return base
+
+
+def vault_export_dir(vault: Path, project_name: str, cfg: dict) -> Path:
     safe = _safe_segment(project_name)
-    return vault.resolve() / "BosskuAI" / safe
+    base = vault_base_dir(vault, cfg)
+    target = base / safe
+    if "vault_folder" not in cfg and not target.exists():
+        # Keep existing folders that were created before spaces and punctuation were preserved.
+        legacy = base / _project_segment(project_name.strip(), "-_")
+        if legacy != target and legacy.is_dir():
+            target = legacy
+    if ensure_inside(target, base) == base.resolve():
+        raise ValueError("project folder name must resolve to a folder inside the vault memory folder")
+    return target
+
+
+def _valid_segment(name: object) -> bool:
+    if not isinstance(name, str) or not name or name.endswith((".", " ")) or ".." in name:
+        return False
+    if any(c in '/\\<>:"|?*' or category(c) == "Cc" for c in name):
+        return False
+    return not _reserved_device_name(name)
+
+
+def _reserved_device_name(name: str) -> bool:
+    stem = name.partition(".")[0].rstrip(" ").upper()
+    return bool(re.fullmatch(r"CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[1-9¹²³]", stem))
+
+
+def auto_project_segment(name: str) -> str:
+    """Preserve valid checkout names and sanitize names from less restrictive filesystems."""
+    if _valid_segment(name):
+        return name
+    cleaned = name.rstrip(". ").strip()
+    safe = _project_segment(cleaned, "-_") or "project"
+    return safe + "-" if _reserved_device_name(cleaned) or _reserved_device_name(safe) else safe
 
 
 def _safe_segment(name: str) -> str:
-    cleaned = "".join(c if c.isalnum() or c in "-_" else "-" for c in name.strip())
-    return cleaned or "project"
+    if not _valid_segment(name):
+        raise ValueError("project folder name must be a single valid folder name")
+    return _project_segment(name, "-_ &()'")
+
+
+def _project_segment(name: str, punctuation: str) -> str:
+    return "".join(c if c.isalnum() or c in punctuation else "-" for c in name)
 
 
 def ensure_inside(child: Path, parent: Path) -> Path:

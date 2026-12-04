@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { errorText, isMain, isScratch, logEvent, pluginRoot, projectKey, segments, toPosix } from "../hooks/_lib.mjs";
 import { askFor, decide, isSecretFile, judge, ruleLabel, RULES } from "../hooks/guard.mjs";
 import { newSkips, slopLint, syntaxCheck, which } from "../hooks/post-edit.mjs";
-import { installHint, shotArgs, spawnPlan, viewports } from "../scripts/shot.mjs";
+import { viewports } from "../scripts/shot.mjs";
 import { analyze, tailLines } from "../hooks/stop-gate.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -1365,9 +1365,9 @@ test("session-start prints the contract and points at DESIGN.md when present", (
   const without = run("session-start.mjs", { cwd: dir, hook_event_name: "SessionStart" });
   assert.equal(without.code, 0);
   assert.match(without.out, /\[BosskuAI harness active\]/);
-  assert.match(without.out, /No DESIGN\.md/);
-  assert.match(without.out, /Classify the product before choosing a design direction/);
-  assert.doesNotMatch(without.out, /Design default is Awwwards/);
+  assert.match(without.out, /No DESIGN\.md.*designer create \.bossku\/DESIGN\.md/);
+  assert.match(without.out, /Follow global Bossku rules and the task skill/);
+  assert.doesNotMatch(without.out, /Classify the product|Design default is Awwwards/);
   assert.ok(without.out.includes(`node "${ROOT.replace(/\\/g, "/")}/scripts/layout-check.mjs"`));
   fs.mkdirSync(path.join(dir, ".bossku"), { recursive: true });
   fs.writeFileSync(path.join(dir, ".bossku", "DESIGN.md"), "# DESIGN.md");
@@ -1549,40 +1549,47 @@ test("hooks do not carry the literal <plugin-root> placeholder", () => {
   }
 });
 
-test("shot.mjs: no shell and an intact URL when npx-cli.js exists; refuses shell metacharacters otherwise", () => {
+test("shot.mjs launches Edge and passes the URL and screenshot options directly", (t) => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "bossku-shot-"));
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  const fixture = path.join(cwd, "node_modules", "playwright");
+  fs.mkdirSync(fixture, { recursive: true });
+  fs.writeFileSync(path.join(fixture, "index.js"), `
+    const fs = require("node:fs");
+    module.exports = { chromium: { async launch({ channel }) {
+      if (channel !== "msedge") throw new Error("wrong browser channel");
+      if (process.env.BOSSKU_TEST_EDGE_MISSING) throw new Error("Edge missing");
+      return {
+        async newPage({ viewport }) {
+          let url, wait;
+          return {
+            async goto(value) { url = value; },
+            async waitForTimeout(ms) { wait = ms; },
+            async screenshot({ path, fullPage }) {
+              fs.writeFileSync(path, JSON.stringify({ url, wait, fullPage, viewport }));
+            },
+            async close() {},
+          };
+        },
+        async close() {},
+      };
+    } } };
+  `);
+  const out = path.join(cwd, "out dir");
   const url = "http://localhost:3000/?a=1&b=2";
-  const cli = ["--no", "playwright", "screenshot", "--full-page", url, "C:/out dir/phone.png"];
-  const win = { platform: "win32", execPath: "C:/Program Files/nodejs/node.exe" };
-  const direct = spawnPlan(cli, { ...win, exists: () => true });
-  assert.equal(direct.shell, false);
-  assert.equal(direct.cmd, win.execPath);
-  assert.match(direct.args[0], /npx-cli\.js$/);
-  assert.deepEqual(direct.args.slice(1), cli, "the URL reaches Playwright untouched");
+  const args = [path.join(ROOT, "scripts", "shot.mjs"), url, out, "--wait", "1", "--no-full"];
+  const passed = spawnSync(process.execPath, args, { cwd, encoding: "utf8" });
+  assert.equal(passed.status, 0, passed.stderr);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(out, "phone-390.png"), "utf8")), {
+    url, wait: 1, fullPage: false, viewport: { width: 390, height: 844 },
+  });
+  assert.deepEqual(fs.readdirSync(out).sort(), ["desktop-1440.png", "phone-390.png"]);
 
-  assert.throws(() => spawnPlan(cli, { ...win, exists: () => false }), /unsafe/i, "& in the URL cannot go through cmd.exe");
-  for (const bad of ["a|b", "a<b", "a>b", "a^b", 'a"b', "a%PATH%"]) {
-    assert.throws(() => spawnPlan(["screenshot", `http://x/?q=${bad}`], { ...win, exists: () => false }), /unsafe/i, bad);
-  }
-  const quoted = spawnPlan(["screenshot", "http://localhost:3000/", "C:/out dir/a.png"], { ...win, exists: () => false });
-  assert.equal(quoted.shell, true);
-  assert.deepEqual(quoted.args, ['"screenshot"', '"http://localhost:3000/"', '"C:/out dir/a.png"']);
-
-  const posix = spawnPlan(cli, { platform: "linux", execPath: "/usr/bin/node", exists: () => false });
-  assert.deepEqual(posix, { cmd: "npx", args: cli, shell: false });
-});
-
-test("shot.mjs: npx is told --no, so a missing Playwright is reported and never downloaded", () => {
-  const cli = shotArgs({ size: "390,844", wait: "1500", fullPage: true, url: "http://localhost:3000/", out: "C:/out/phone.png" });
-  assert.equal(cli[0], "--no");
-  assert.ok(!cli.includes("--yes"), "no unpinned install behind the user's back");
-  assert.deepEqual(cli.slice(1, 3), ["playwright", "screenshot"]);
-  assert.ok(cli.includes("--full-page"));
-  assert.ok(!shotArgs({ size: "390,844", wait: "1", fullPage: false, url: "http://x/", out: "o.png" }).includes("--full-page"));
-  // npm's real refusal text (npm 11: `npx canceled due to missing packages and no YES option: ["playwright@1.64.0"]`)
-  const missing = installHint('npm error npx canceled due to missing packages and no YES option: ["playwright@1.64.0"]');
-  assert.match(missing, /npm i -D playwright && npx playwright install chromium/);
-  assert.match(installHint("browserType.launch: Executable doesn't exist at C:/x"), /npx playwright install chromium/);
-  assert.equal(installHint("net::ERR_CONNECTION_REFUSED at http://localhost:3000/"), null);
+  const blocked = spawnSync(process.execPath, args, {
+    cwd, encoding: "utf8", env: { ...process.env, BOSSKU_TEST_EDGE_MISSING: "1" },
+  });
+  assert.equal(blocked.status, 2);
+  assert.match(blocked.stderr, /Microsoft Edge Stable .*No browser is downloaded or substituted/);
 });
 
 test("shot.mjs: --widths adds a screenshot for each flagged width and keeps the two fixed sizes", () => {
@@ -1596,6 +1603,13 @@ test("shot.mjs script: rejects a non-http URL before running anything", () => {
   const r = spawnSync(process.execPath, [path.join(ROOT, "scripts", "shot.mjs"), "file:///etc/passwd"], { encoding: "utf8" });
   assert.equal(r.status, 1);
   assert.match(r.stderr, /usage/);
+});
+
+test("shot.mjs script: rejects an excessive screenshot wait before opening a browser", () => {
+  const args = [path.join(ROOT, "scripts", "shot.mjs"), "http://localhost:3000/", "--wait", "60001"];
+  const r = spawnSync(process.execPath, args, { encoding: "utf8" });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /--wait must be between 0 and 60000 milliseconds/);
 });
 
 function havePython() {
@@ -1964,6 +1978,103 @@ test("guard: isSecretFile matches credential files and leaves example copies alo
   assert.ok(isSecretFile(".pypirc", () => "[pypi]\npassword = pypi-AgEIcHlwaS5vcmc\n"));
 });
 
+test("guard distinguishes empty inspection from unavailable names or staged content", () => {
+  assert.equal(judge("git commit", CWD, () => ""), null);
+  const stagedEnv = () => ".env\0";
+  for (const command of ['git commit -m "--dry-run"', 'git commit -am "--dry-run"', "git commit -- --dry-run"])
+    assert.match(judge(command, CWD, stagedEnv).why, /would commit credential/);
+  for (const failure of [() => null, () => { throw new Error("timeout"); }]) {
+    for (const cmd of ["git commit", "git add .", "git add .env"])
+      assert.match(judge(cmd, CWD, failure).why, /manually review/);
+    assert.match(judge("git commit", CWD, (args) => args.includes("diff") ? ".npmrc\0" : failure()).why, /manually review/);
+  }
+});
+
+test("staging review asks on an uninitialised repo and dynamic cd, but ignores quoted arguments", () => {
+  const folder = tmpdir();
+  try {
+    for (const command of ["git init && git add -A && git commit -m first", "cd $project && git commit"]) {
+      const input = { cwd: folder, tool_name: "Bash", tool_input: { command } };
+      const claude = JSON.parse(run("guard.mjs", input).out).hookSpecificOutput;
+      assert.equal(claude.permissionDecision, "ask");
+      assert.match(claude.permissionDecisionReason, /staging could not be checked/i);
+      const codex = JSON.parse(runArgs("guard.mjs", ["--host", "codex"], input).out);
+      assert.equal(codex.hookSpecificOutput.permissionDecision, "deny");
+      assert.match(codex.hookSpecificOutput.permissionDecisionReason, /staging could not be checked/i);
+    }
+    assert.equal(decide('orca send --body "Use git init && git add -A; git commit next"', folder), null);
+    assert.equal(decide("git commit && git reset --hard", folder).decision, "deny");
+  } finally {
+    fs.rmdirSync(folder);
+  }
+});
+
+test("the POSIX resolver requires execute access and caches hits and misses per hook run", async (t) => {
+  const { executableLookup } = await import("../hooks/_lib.mjs");
+  t.mock.method(process, "cwd", () => "/project");
+  t.mock.method(fs, "existsSync", () => false);
+  const seen = [];
+  t.mock.method(fs.realpathSync, "native", (p) => p);
+  t.mock.method(fs, "statSync", () => ({ isFile: () => true }));
+  t.mock.method(fs, "accessSync", (file, mode) => {
+    seen.push(file);
+    assert.equal(mode, fs.constants.X_OK);
+    if (file.startsWith("/denied/")) throw new Error("no execute permission");
+  });
+  const saved = process.env.PATH;
+  try {
+    process.env.PATH = ".:/project/bin:/denied:/trusted";
+    assert.equal(which("python", "/project", { platform: "linux" }), "/trusted/python");
+    assert.deepEqual(seen, ["/denied/python", "/trusted/python"]);
+    const lookup = executableLookup("/project", { platform: "linux" });
+    assert.equal(lookup("git"), "/trusted/git");
+    process.env.PATH = "/denied";
+    assert.equal(lookup("git"), "/trusted/git");
+    assert.equal(lookup("php"), null);
+    process.env.PATH = "/trusted";
+    assert.equal(lookup("php"), null);
+    assert.equal(lookup("php", "/different"), "/trusted/php");
+  } finally {
+    process.env.PATH = saved;
+  }
+});
+
+test("resolve executables past workspace and relative PATH entries", (t) => {
+  const project = tmpdir();
+  const local = path.join(project, "bin");
+  const subdir = path.join(project, "src");
+  const trusted = tmpdir();
+  fs.mkdirSync(path.join(project, ".git"));
+  fs.mkdirSync(subdir);
+  fs.mkdirSync(local);
+  const win = process.platform === "win32";
+  for (const dir of [project, local, trusted]) {
+    for (const name of ["git", "python"]) {
+      fs.writeFileSync(path.join(dir, name + (win ? ".exe" : "")), "", { mode: 0o755 });
+      fs.writeFileSync(path.join(dir, name + ".cmd"), "");
+    }
+  }
+  t.mock.method(process, "cwd", () => subdir);
+  const saved = process.env.PATH;
+  try {
+    process.env.PATH = ["", ".", "bin", project, local, trusted].join(path.delimiter);
+    for (const name of ["git", "python"]) {
+      assert.equal(which(name, subdir), fs.realpathSync.native(path.join(trusted, name + (win ? ".exe" : ""))));
+      assert.equal(which(path.join(local, name + (win ? ".exe" : "")), project), null);
+    }
+  } finally {
+    process.env.PATH = saved;
+  }
+});
+
+test("guard reads BOM-prefixed stdin", () => {
+  const r = spawnSync(process.execPath, [path.join(HOOKS, "guard.mjs")], {
+    input: "\uFEFF" + JSON.stringify({ cwd: CWD, tool_name: "Bash", tool_input: { command: "git reset --hard" } }),
+    encoding: "utf8",
+  });
+  assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, "deny");
+});
+
 test("guard: git add of a named credential file is denied unless git already tracks it", () => {
   const noGit = () => assert.fail("git should not be called");
   const notRepo = () => null;
@@ -1972,7 +2083,7 @@ test("guard: git add of a named credential file is denied unless git already tra
   assert.ok(judge("cd app && git add -- .env.local", CWD, notRepo));
   assert.ok(judge('bash -c "git add .env"', CWD, notRepo), "a nested shell body is judged too");
   assert.equal(judge("git add .env.production", CWD, (args) => (args.includes("--others") ? "" : ".env.production\0")), null, "already tracked: not a new leak");
-  assert.equal(judge("git add .env.example", CWD, notRepo), null);
+  assert.equal(judge("git add .env.example", CWD, () => ""), null);
   assert.equal(judge("git add -n .env", CWD, noGit), null, "dry run");
   assert.equal(judge("git add -u .", CWD, noGit), null, "-u stages tracked files only");
   assert.equal(judge("git add -p", CWD, noGit), null);
@@ -2010,9 +2121,10 @@ test("guard: git add and git commit that would track a new credential file are d
   }
 
   const other = tmpdir();
+  assert.equal(git(other, "init", "-q").status, 0);
   assert.equal(judge(`bash -c "cd '${other}'" && git add .`, other), null, "the cd ran in a subshell: git add runs in other");
   assert.ok(judge(`bash -c "cd '${other}'" && git add .`, repo), "...and so a git add in the repo is still judged there");
-  assert.equal(judge('cd "$(dirname x)" && git add .', repo), null, "an unknown folder is not looked up");
+  assert.match(judge('cd "$(dirname x)" && git add .', repo).why, /manually review/);
   fs.writeFileSync(path.join(repo, "src", "ca.pem"), "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n");
   const wt = `git --git-dir="${repo}/.git" --work-tree="${repo}" add src`;
   assert.equal(judge(wt, other), null, "a public certificate is read from the work tree, not from the folder git runs in");
@@ -2039,7 +2151,7 @@ test("guard: git add and git commit that would track a new credential file are d
   assert.equal(git(repo, "add", ".env").status, 0);
   assert.equal(judge('git commit -m "edit"', repo), null, "an already tracked file is not a new leak");
   assert.equal(judge("git add .env", repo), null, "naming an already tracked .env is fine");
-  assert.equal(judge("git commit -m x", path.join(repo, "missing")), null, "a folder git cannot use fails open");
+  assert.match(judge("git commit -m x", path.join(repo, "missing")).why, /manually review/);
 });
 
 test("guard: a cd on the line moves git lookups only, never the project used to judge deletes", () => {

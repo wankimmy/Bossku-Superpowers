@@ -12,7 +12,7 @@
     },
     "hallmark": {
       "upstream": "Nutlope/hallmark",
-      "last_synced": "2026-09-26"
+      "last_synced": "2026-12-04"
     },
     "browser-use": {
       "upstream": "browser-use/browser-use",
@@ -93,6 +93,22 @@
     "security-audit": {
       "upstream": "cloudflare/security-audit-skill",
       "last_synced": "2026-10-22"
+    },
+    "astryx": {
+      "upstream": "meta/astryx",
+      "last_synced": "2026-12-04"
+    },
+    "hairline": {
+      "upstream": "lucasmarkes/hairline",
+      "last_synced": "2026-12-04"
+    },
+    "unslop": {
+      "upstream": "heydamir/unslop",
+      "last_synced": "2026-12-04"
+    },
+    "magic-mcp": {
+      "upstream": "21st-dev/magic-mcp",
+      "last_synced": "2026-12-04"
     }
   },
   "adapted": {
@@ -427,6 +443,19 @@
     ],
     "security-audit": [
       "security-audit"
+    ],
+    "astryx": [
+      "astryx"
+    ],
+    "hairline": [
+      "hairline-create",
+      "hairline-adopt"
+    ],
+    "unslop": [
+      "unslop"
+    ],
+    "magic-mcp": [
+      "21st-ui"
     ]
   },
   "skills": {
@@ -680,7 +709,12 @@
     "webgl-3d-object": "mengto",
     "webgl-landing-steering": "mengto",
     "webgl-laser": "mengto",
-    "security-audit": "security-audit"
+    "security-audit": "security-audit",
+    "astryx": "astryx",
+    "hairline-create": "hairline",
+    "hairline-adopt": "hairline",
+    "unslop": "unslop",
+    "21st-ui": "magic-mcp"
   },
   "excluded": {
     "taste-skill-v1": "taste-skill: legacy v1 kept upstream for exact-v1 compatibility; conflicts with the default stack",

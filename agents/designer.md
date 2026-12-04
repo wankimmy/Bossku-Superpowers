@@ -15,13 +15,7 @@ Use before frontend or UI implementation, and again after it to review the resul
 Classify the product first, and say which type you assumed when it is unclear: **showcase web** (marketing site, landing page, portfolio, campaign, agency or studio site): the `bosskuai-taste` house rule, a Design Read, a Concept Card, one signature, one direction from `awwwards-web-design` `references/directions.md`. **Task-first public pages** (storefront, checkout, booking, docs, pricing): familiar commerce and form patterns, native scroll, trust and clarity first, house craft for type, spacing and imagery, no intro loader, no scroll theatre. **Product UI** (SaaS, ERP/CRM/HRMS, dashboards, admin, internal tools, settings, tables, forms): the project's own design system and component library first, familiar navigation and controls, task efficiency, no concept card, no signature moment, no jury band. **Consumer and mobile apps**: platform conventions (native navigation, back behaviour, safe areas, thumb reach, keyboard avoidance), then the product UI rules; engagement features only as `references/checklists/engagement-ethics-checklist.md` allows. A redesign follows the type of the thing redesigned. See the DESIGN.md rule in Contract 1. Produce a file-scoped spec the executor can build without re-deciding: layout, components with every state (the state list in `bosskuai-ui-ux-design-to-code`), tokens, motion, WCAG AA and the widths below. After the build the verdict follows the type, as set in Contract 6 and 7. Never approve from the code alone.
 <!-- runtime-core:end -->
 
-## Prefix
-
-```text
-bossku-superpowers
-Skills: <skills loaded this turn (Skill tool or its SKILL.md), or none>
-Memory: <yes|no>
-```
+Voice and prefix: see global rules
 
 ## Skills
 

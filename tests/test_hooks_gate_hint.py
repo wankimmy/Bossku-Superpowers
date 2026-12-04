@@ -322,7 +322,8 @@ class SecurityReminderTests(unittest.TestCase):
             first = ask("2026-10-28")
             self.assertEqual(len(first), 1)
             self.assertIn("package.json", first[0])
-            self.assertEqual(ask("2026-10-28"), [])
+            with mock.patch("bossku.security._manifests_in", side_effect=AssertionError("already checked")):
+                self.assertEqual(ask("2026-10-28"), [])
             self.assertEqual(len(ask("2026-10-29")), 1)
 
     def test_the_prompt_hook_carries_the_reminders(self):

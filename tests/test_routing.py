@@ -1,9 +1,13 @@
+import contextlib
+import io
 import json
 import re
+import runpy
 import tempfile
 import unittest
 from datetime import date, timedelta
 from pathlib import Path
+from unittest.mock import patch
 
 from bossku.index import (
     _derive_triggers,
@@ -24,10 +28,71 @@ from bossku.skills import (
     pack_stocktake,
     rank_skills,
     recommend_skill_stack,
+    select_skill_stack,
     validate_skills,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
+
+ZERO_SHOT_CASES = [
+    ("build a Laravel feature", "bosskuai-laravel-development"),
+    ("fix a failing GitHub Action", "ci-triage"),
+    ("deploy to my VPS", "bosskuai-vps-docker-deployment"),
+    ("redesign a mobile screen", "bosskuai-ui-ux-design-to-code"),
+    ("write Playwright tests", "e2e-testing"),
+    ("debug a slow SQL query", "bosskuai-database-engineering"),
+    ("set up Docker compose", "bosskuai-docker"),
+    ("review a PR", "bosskuai-rigorous-code-review"),
+    ("write marketing copy", "copywriting"),
+    ("plan a new SaaS", "bosskuai-product-strategy"),
+    ("CI GitHub Actions merah, tolong fix", "ci-triage"),
+    ("deploy to my VPS guna ssh dan git pull", "bosskuai-vps-docker-deployment"),
+    ("run the tests in docker", "bosskuai-docker"),
+    ("test login page in Edge browser", "bosskuai-browser-automation"),
+    ("orchestrate this with codex and claude workers", "dev-orchestrator"),
+    ("mobile screen redesign", "bosskuai-ui-ux-design-to-code"),
+    ("plan a new product", "bosskuai-product-strategy"),
+    ("plan a new MVP", "bosskuai-product-strategy"),
+    ("review a diff", "bosskuai-rigorous-code-review"),
+    ("review a pull request", "bosskuai-rigorous-code-review"),
+    ("orchestrate", "dev-orchestrator"),
+    ("codex and claude workers", "dev-orchestrator"),
+    ("fan out the implementation", "dev-orchestrator"),
+    ("fan out workers", "dev-orchestrator"),
+    ("fan out agents", "dev-orchestrator"),
+    ("add a Laravel feature test", "bosskuai-laravel-tdd"),
+    ("build a Laravel feature test", "bosskuai-laravel-tdd"),
+    ("orca workers", "dev-orchestrator"),
+    ("build a Laravel checkout flow", "bosskuai-laravel-development"),
+    ("GitHub Actions gagal", "ci-triage"),
+    ("CI pipeline rosak", "ci-triage"),
+    ("tolong fix CI", "ci-triage"),
+    ("git pull", "bosskuai-github-workflow"),
+    ("add a pricing component on the web", "21st-ui"),
+    ("add a hero component", "21st-ui"),
+    ("add a navbar component", "21st-ui"),
+    ("add a testimonial component", "21st-ui"),
+    ("generate an image mockup of a mobile screen", "imagegen-frontend-mobile"),
+    ("plan SaaS subscription billing", "bosskuai-saas-billing-ops"),
+    ("babysit open PRs until merge readiness", "pr-review-triage"),
+    ("git worktree for this feature branch", "using-git-worktrees"),
+    ("plan a new SaaS subscription billing system", "bosskuai-product-strategy"),
+    ("redesign a mobile screen as an image mockup", "imagegen-frontend-mobile"),
+    ("review the pull request", "bosskuai-rigorous-code-review"),
+    ("review an open PR", "bosskuai-rigorous-code-review"),
+    ("is my PR ready to merge", "bosskuai-pr-check"),
+    ("build and test a Laravel feature", "bosskuai-laravel-development"),
+    ("write Laravel tests in Docker", "bosskuai-docker"),
+    ("add a native mobile navbar component", "bosskuai-expo-react-native"),
+    ("debug a broken feature", "bosskuai-diagnose-loop"),
+    ("write tests before implementation", "bosskuai-tdd-loop"),
+    ("audit this UI for AI slop before we ship", "antislop"),
+    ("build an Awwwards portfolio", "bosskuai-taste"),
+    ("split independent work across subagents", "bosskuai-subagent-delegation"),
+    ("consolidate learned skills", "bosskuai-learn"),
+    ("build a mobile screen", "hallmark"),
+    ("plan a new B2B SaaS for dentists", "bosskuai-product-strategy"),
+]
 
 # Representative routing contract. Each case lists every skill that is a defensible
 # answer, so genuine overlaps (tdd-loop vs test-driven-development) are not scored
@@ -209,6 +274,14 @@ class FrontmatterTests(unittest.TestCase):
             with self.subTest(skill=sid):
                 self.assertGreater(len(entry["description"]), 20, f"{sid} description did not parse")
 
+    def test_index_descriptions_preserve_routing_boundaries(self):
+        index = build_index(ROOT)["skills"]
+        for sid in ("unslop", "imagegen-frontend-mobile", "animate", "animate-expo", "accessibility"):
+            with self.subTest(skill=sid):
+                entry = index[sid]
+                source = (ROOT / entry["path"]).read_text(encoding="utf-8")
+                self.assertEqual(entry["description"], _parse_frontmatter(source)["description"])
+
 
 class IndexTests(unittest.TestCase):
     def test_index_committed_and_fresh(self):
@@ -256,6 +329,35 @@ class IndexTests(unittest.TestCase):
 
 
 class RoutingTests(unittest.TestCase):
+    def test_zero_shot_audit_routes(self):
+        data = load_index(ROOT)
+        for prompt, expected in ZERO_SHOT_CASES:
+            with self.subTest(prompt=prompt):
+                selection = select_skill_stack(prompt, ROOT, data=data)
+                self.assertEqual(selection["primary"], expected)
+
+    def test_audit_near_matches_stay_out_of_the_selected_stack(self):
+        data = load_index(ROOT)
+        cases = [
+            ("redesign a mobile screen", "imagegen-frontend-mobile"),
+            ("plan a new SaaS", "bosskuai-saas-billing-ops"),
+            ("review a PR", "pr-review-triage"),
+            ("deploy to my VPS guna ssh dan git pull", "using-git-worktrees"),
+            ("git pull", "using-git-worktrees"),
+            ("orchestrate this with codex and claude workers", "bosskuai-claude-devfleet"),
+            ("add a native mobile navbar component", "21st-ui"),
+            ("add a pricing component on the web", "site-architecture"),
+            ("fan out the API requests in parallel with Promise.all", "dev-orchestrator"),
+            ("fan out the API requests in parallel with Promise.all", "dispatching-parallel-agents"),
+            ("fan out notifications to subscribers", "dev-orchestrator"),
+            ("design a fan out architecture for kafka", "dev-orchestrator"),
+            ("add a Laravel feature test", "bosskuai-laravel-development"),
+        ]
+        for prompt, excluded in cases:
+            with self.subTest(prompt=prompt):
+                selection = select_skill_stack(prompt, ROOT, data=data)
+                self.assertNotIn(excluded, {row["skill_id"] for row in selection["selected"]})
+
     def test_multi_concern_prompt_recommends_complementary_stack(self):
         stack = {
             sid
@@ -431,8 +533,78 @@ class SkillAuditTests(unittest.TestCase):
 
     def test_custom_descriptions_have_a_bounded_context_cost(self):
         report = audit_skills(ROOT)
-        self.assertLessEqual(report["custom_description_chars"], 24900)   # 24,700 before bosskuai-learn, 24,500 before bosskuai-security-gate, 23,500 before the five agency skills, 23,000 before bosskuai-cypress
+        # Reserve room for the newly listed dev-orchestrator description.
+        self.assertLessEqual(report["custom_description_chars"], 25100)
         self.assertEqual(report["custom_descriptions_over_300_chars"], [])
+
+
+class DevOrchestratorTests(unittest.TestCase):
+    skill_dir = ROOT / "skills" / "dev-orchestrator"
+
+    def quota_output(self, records):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            sessions = home / ".codex" / "sessions"
+            sessions.mkdir(parents=True)
+            (sessions / "session.jsonl").write_text(
+                "\n".join(json.dumps(record) for record in records), encoding="utf-8",
+            )
+            output = io.StringIO()
+            with patch.object(Path, "home", return_value=home), contextlib.redirect_stdout(output):
+                runpy.run_path(str(self.skill_dir / "codex_quota.py"), run_name="__main__")
+            return output.getvalue()
+
+    def test_quota_ignores_unusable_json_records(self):
+        invalid_windows = [
+            {"window_minutes": 300, "used_percent": 50},
+            {"resets_at": 0, "window_minutes": None, "used_percent": None},
+            {"resets_at": 0, "window_minutes": 300, "used_percent": "50"},
+            {"resets_at": 0, "window_minutes": 300, "used_percent": float("inf")},
+        ]
+        for record in (["rate_limits"], {"payload": None}, {"payload": {"rate_limits": []}},
+                       *({"payload": {"rate_limits": {"primary": window}}} for window in invalid_windows)):
+            with self.subTest(record=record):
+                self.assertIn("no usage data yet", self.quota_output([record]))
+
+    def test_quota_keeps_valid_usage_when_later_fields_are_missing(self):
+        records = [
+            {"payload": {"rate_limits": {
+                "primary": None,
+                "secondary": {"resets_at": 0, "window_minutes": 10080, "used_percent": 17},
+                "plan_type": "test\nforged advice",
+                "rate_limit_reached_type": None,
+            }}},
+            {"payload": {"rate_limits": {"secondary": {"used_percent": None}}}},
+        ]
+        output = self.quota_output(records)
+        self.assertIn("codex secondary: 17% used of 168h window", output)
+        self.assertNotIn("codex primary:", output)
+        self.assertNotIn("forged advice", output)
+
+    def test_quota_retries_an_older_file_when_the_newest_disappears(self):
+        latest_usage = runpy.run_path(str(self.skill_dir / "codex_quota.py"))["latest_usage"]
+        with tempfile.TemporaryDirectory() as tmp:
+            sessions = Path(tmp)
+            available = sessions / "available.jsonl"
+            available.write_text(json.dumps({"payload": {"rate_limits": {
+                "plan_type": "test", "rate_limit_reached_type": "weekly",
+            }}}), encoding="utf-8")
+            gone = sessions / "gone.jsonl"
+            gone.touch()
+            with patch.object(Path, "open", autospec=True, side_effect=[
+                FileNotFoundError(gone), io.StringIO(available.read_text(encoding="utf-8")),
+            ]) as opened:
+                self.assertEqual(latest_usage(sessions), ["plan: test | limit hit: weekly"])
+            self.assertEqual([call.args[0] for call in opened.call_args_list], [gone, available])
+
+    def test_worker_flow_has_size_and_approval_gates(self):
+        skill = (self.skill_dir / "SKILL.md").read_text(encoding="utf-8")
+        flow = skill.split("## Flow\n", 1)[1].split("## Quota guard", 1)[0]
+        self.assertRegex(flow, r"Trivial or small work.*inline")
+        self.assertRegex(flow, r"new behavio[u]?r across 3\+ files")
+        self.assertRegex(flow, r"large work use orchestration")
+        self.assertRegex(flow, r"approval of the one-page brief before")
+        self.assertIn("Quick jobs batched within an orchestrated run", skill)
 
 
 class ValidatorTests(unittest.TestCase):

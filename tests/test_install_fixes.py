@@ -7,6 +7,7 @@ import os
 import shutil
 import stat
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -49,6 +50,19 @@ def edit_claude_hooks(home: Path, edit) -> None:
 
 
 class PlainInstallTests(unittest.TestCase):
+    def test_install_enables_bossku_memory_and_disables_codex_native_memory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            codex = home / ".codex"
+            codex.mkdir()
+            path = codex / "config.toml"
+            path.write_text('model = "gpt"\n[features]\nmemories = true\n', encoding="utf-8")
+            result = install_user(root=ROOT, home=home, profile="core", claude=False, agents=False, harness=False)
+            self.assertIn(str(codex / "AGENTS.md"), result["auto_memory_instructions"])
+            self.assertEqual(result["codex_memory"]["status"], "disabled")
+            self.assertEqual(tomllib.loads(path.read_text(encoding="utf-8")),
+                             {"model": "gpt", "features": {"hooks": True, "memories": False}})
+
     def test_plain_install_keeps_the_profile_already_installed(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
@@ -405,16 +419,27 @@ class ValidateTests(unittest.TestCase):
     def test_a_changed_voice_rule_copy_fails_but_rewrapping_does_not(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = mini_repo(tmp)
-            executor = root / "agents" / "executor.md"
-            original = executor.read_text(encoding="utf-8")
-            executor.write_text(original.replace("Keep responses short, simple and easy to understand.",
-                                                 "Keep responses short,\nsimple and easy to understand."), encoding="utf-8")
+            agents = root / "AGENTS.md"
+            original = agents.read_text(encoding="utf-8")
+            agents.write_text(original.replace("Keep responses short, simple and easy to understand.",
+                                                "Keep responses short,\nsimple and easy to understand."), encoding="utf-8")
             self.assertEqual(validate_instructions(root), [])
-            executor.write_text(original.replace("Answer first;", "Answer last;"), encoding="utf-8")
-            self.assertTrue(any(e.startswith("agents/executor.md: voice rule") for e in validate_instructions(root)))
+            agents.write_text(original.replace("Answer first;", "Answer last;"), encoding="utf-8")
+            self.assertTrue(any(e.startswith("AGENTS.md: voice rule") for e in validate_instructions(root)))
             cursor = root / ".cursor" / "rules" / "bosskuai.mdc"
             cursor.write_text(cursor.read_text(encoding="utf-8").replace("Answer first;", "Answer last;"), encoding="utf-8")
             self.assertTrue(any(e.startswith(".cursor/rules/bosskuai.mdc") for e in validate_instructions(root)))
+
+    def test_an_agent_contract_requires_one_voice_pointer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = mini_repo(tmp)
+            executor = root / "agents" / "executor.md"
+            original = executor.read_text(encoding="utf-8")
+            missing = original.replace("Voice and prefix: see global rules", "")
+            executor.write_text(missing, encoding="utf-8")
+            self.assertIn("agents/executor.md: expected one global voice pointer", validate_instructions(root))
+            executor.write_text(original + "\nVoice and prefix: see global rules\n", encoding="utf-8")
+            self.assertIn("agents/executor.md: expected one global voice pointer", validate_instructions(root))
 
     def test_hooks_must_exist_and_must_not_print_a_placeholder(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -1,6 +1,23 @@
 # Changelog
 
-## Unreleased
+## v2.16.0 - Orchestrator by default, shared vault memory, Docker tests and SSH deploys
+
+### Added
+
+- **The dev orchestrator is the default for medium and large work.** `skills/dev-orchestrator` ships with Bossku and is in the lean profile (now 29 skills): Codex builds, Claude reviews, the other vendor checks. Trivial and small work stays inline. New evals cover when it fires and when it stays quiet.
+- **UI skills on by default:** `hallmark` (refreshed from upstream), `astryx`, `21st-ui`, `hairline-create` and `hairline-adopt`, with `unslop` passes on existing UI.
+- **One shared memory for Claude and Codex.** `vault_folder` puts every project under `<vault>/Projects/<Project>/` (README, stack, features, architecture, SOP, decisions, learnings, plans, handoff). Codex gets the same session brief through a SessionStart hook. A vault inside a repo is allowed only when that repo's top-level `.gitignore` lists it exactly.
+- **New default rules:** clean up task scratch, containers and worktrees before replying; run tests in Docker; browser tests use the owner's Edge (`channel: 'msedge'`, also in `layout-check.mjs` and `shot.mjs`); deploy over SSH with `git pull`, and GitHub Actions that test PRs in Docker and auto-deploy `main`.
+- `CONTRIBUTING.md` for Bossku maintenance.
+- **Upgrading.** Preview memory changes with `bossku update --dry-run`. Install and update merge legacy vault and repo notes, archive their originals and fill the nine shared project files. Earlier rules-copy backups survive later replacements.
+- **Rules-copy refresh.** `bossku update --replace-rules-copy` refreshes a stale stamped copy of the rules in `CLAUDE.md`/`AGENTS.md` with a private backup first, and never overwrites a file that changed since it was read.
+
+### Changed
+
+- **Questions come as a popup.** Every question or approval goes through the host's question tool (Claude Code `AskUserQuestion` or the host's equivalent) with clear options, recommended first; text only when the host has none.
+- `AGENTS.md` trimmed to about 11 KB (the installed copy went from 18.6 KB to 11.5 KB).
+- Hooks resolve trusted executables. An unknown staging state asks instead of denying, and deny-rule ownership is kept in `~/.bosskuai/claude-deny-rules.json`.
+- Atomic config writes, per-file brief errors, a stale-handoff rule and faster learn and security hooks.
 
 ### Fixed
 

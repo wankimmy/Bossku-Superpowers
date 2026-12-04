@@ -8,11 +8,60 @@ import { fileURLToPath } from "node:url";
 
 export function readStdinJson() {
   try {
-    const raw = fs.readFileSync(0, "utf8");
+    const raw = fs.readFileSync(0, "utf8").replace(/^\uFEFF/, "");
     return raw.trim() ? JSON.parse(raw) : {};
   } catch {
     return {};
   }
+}
+
+// Use native executables outside the hook and payload working directories.
+export function which(bin, workspace, { platform = process.platform, dir } = {}) {
+  const win = platform === "win32";
+  const paths = win ? path.win32 : path.posix;
+  const absolute = (p) => paths.isAbsolute(p) && (!win || paths.parse(p).root.length > 1);
+  if (!absolute(bin) && paths.basename(bin) !== bin) return null;
+  const roots = [process.cwd(), workspace, dir].filter(Boolean).map((p) => {
+    let root;
+    try { root = fs.realpathSync.native(p); } catch { root = paths.resolve(p); }
+    // Hosts can launch in a subdirectory. A sibling bin/ in the same checkout
+    // is just as untrusted as a binary next to the edited file.
+    for (let dir = root; ; dir = paths.dirname(dir)) {
+      if (fs.existsSync(paths.join(dir, ".git"))) root = dir;
+      if (dir === paths.dirname(dir)) break;
+    }
+    return root;
+  });
+  const outside = (file) => roots.every((root) => {
+    const rel = paths.relative(root, file);
+    return paths.isAbsolute(rel) || rel === ".." || rel.startsWith(".." + paths.sep);
+  });
+  const name = win && !paths.extname(bin) ? bin + ".exe" : bin;
+  if (win && paths.extname(name).toLowerCase() !== ".exe") return null;
+  const candidates = absolute(name) ? [name] : (process.env.PATH || "").split(paths.delimiter)
+    .map((dir) => dir.replace(/^"|"$/g, "")).filter(absolute).map((dir) => paths.join(dir, name));
+  for (const candidate of candidates) {
+    try {
+      if (!outside(candidate)) continue;
+      const file = fs.realpathSync.native(candidate);
+      if (!outside(file) || !fs.statSync(file).isFile()) continue;
+      if (win && paths.extname(file).toLowerCase() !== ".exe") continue;
+      if (!win) fs.accessSync(file, fs.constants.X_OK);
+      return file;
+    } catch { /* missing or inaccessible candidate */ }
+  }
+  return null;
+}
+
+// The closure lives for one hook invocation. A changed command directory must
+// get its own lookup because it also changes which PATH entries are trusted.
+export function executableLookup(workspace, { platform = process.platform } = {}) {
+  const cache = new Map();
+  return (bin, dir) => {
+    const key = JSON.stringify([bin, dir]);
+    if (!cache.has(key)) cache.set(key, which(bin, workspace, { platform, dir }));
+    return cache.get(key);
+  };
 }
 
 export function emit(obj) {

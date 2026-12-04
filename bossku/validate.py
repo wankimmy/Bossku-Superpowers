@@ -57,7 +57,8 @@ OMP_AGENTS_IMPORT = "@../AGENTS.md"
 # bytes: Devin auto-includes only the first 16,384 bytes of an AGENTS.md, so the budget stays under that.
 AGENTS_MD_MAX_CHARS = 16000
 # Files that repeat the voice rule word for word.
-VOICE_RULE_COPIES = ("AGENTS.md", ".cursor/rules/bosskuai.mdc", *(f"agents/{name}" for name in REQUIRED_AGENTS))
+VOICE_RULE_COPIES = ("AGENTS.md", ".cursor/rules/bosskuai.mdc")
+AGENT_VOICE_POINTER = "Voice and prefix: see global rules"
 PLUGIN_NAME = "bossku-superpower"
 MARKETPLACE_NAME = "bossku-superpower-marketplace"
 CODEX_MARKETPLACE_NAME = "bossku-superpower"
@@ -341,7 +342,7 @@ def validate_hooks(root: Path) -> list[str]:
 
 
 def validate_instructions(root: Path) -> list[str]:
-    """Always-on text stays inside its size budget, and the voice rule matches everywhere it is copied."""
+    """Check the always-on budget, shared voice text and agent pointers."""
     errors: list[str] = []
     agents_md = root / "AGENTS.md"
     if agents_md.is_file():
@@ -356,6 +357,13 @@ def validate_instructions(root: Path) -> list[str]:
         path = root / rel
         if path.is_file() and rule not in " ".join(path.read_text(encoding="utf-8").split()):
             errors.append(f"{rel}: voice rule differs from DEFAULT_VOICE_RULE in bossku/install.py")
+    for name in AGENT_FILES:
+        path = root / "agents" / name
+        if not path.is_file():
+            continue
+        lines = path.read_text(encoding="utf-8").splitlines()
+        if lines.count(AGENT_VOICE_POINTER) != 1:
+            errors.append(f"agents/{name}: expected one global voice pointer")
     return errors
 
 

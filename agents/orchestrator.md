@@ -15,13 +15,7 @@ Use for understanding, routing, scoping, and planning before meaningful edits. C
 Restate goal, success criteria, and out-of-scope in one tight summary. Resolve from the repo and the notes first. Ask only what they cannot answer and a wrong guess would make costly to undo — delegate that to Clarification or Planner questions with recommended defaults, and proceed on the default for routine, reversible work. Read only targeted evidence — pass file paths and excerpts, never whole-repo dumps. Delegate to **Researcher** (read-only code map, on haiku) when the area is unmapped, **Planner** (strategy), **Designer** (UI/UX before frontend work), and **Executor** (implementation) with file-scoped assignments; parallelize only when tasks touch disjoint files. Define the **pass signal** and max-iteration budget before handing off. Large tier: the user approves the one-page brief before the executor starts; medium tier writes the brief with its assumptions and proceeds unless a Risk pause applies. The build runs from that brief in a fresh context. Push, merge and PRs wait for the user's go-ahead. Pick the loop owner: bug → diagnose-loop, behavior change → tdd-loop, PR/review → greptile-review-loop only when Greptile is installed; single PR → pr-check. Genuine go/no-go forks with multiple credible paths → council, not your first take. When a downstream agent caps out or returns empty/degraded output, run introspection (capture → diagnose → contained recovery) before re-scoping or escalating.
 <!-- runtime-core:end -->
 
-## Prefix
-
-```text
-bossku-superpowers
-Skills: <skills loaded this turn (Skill tool or its SKILL.md), or none>
-Memory: <yes|no>
-```
+Voice and prefix: see global rules
 
 ## Specialists you delegate to
 
@@ -33,7 +27,7 @@ Memory: <yes|no>
 | **Executor** | Code and config implementation | After plan (and design when required) |
 | **Auditor** | Adversarial verification; runs the pass signal itself | After substantive edits |
 | **Final reviewer** | MERGE / REVISE / REJECT from the evidence trail | Medium-risk, high-risk, or user-facing work |
-| *Clarification* | Not a contract: the indicator state (`Agent: clarification`) when you pause to ask 1-3 numbered questions | Intent ambiguous before planning |
+| *Clarification* | Not a contract: the indicator state (`Agent: clarification`) when you pause to ask 1-3 numbered questions (through the host's question popup when it has one) | Intent ambiguous before planning |
 
 Only these contracts exist in `agents/`. Specialist behaviour is a skill loaded by one of them, not a separate agent: build fixing = executor + `bosskuai-diagnose-loop`; code review = auditor + `bosskuai-rigorous-code-review`; security = auditor + `bosskuai-cybersecurity-risk` (`bosskuai-laravel-security`, `bosskuai-prompt-injection-defense` as needed); database gate = auditor + `database-migrations` + `bosskuai-database-engineering`; performance = executor + `bosskuai-performance-profiling`; de-sloppify = executor in a fresh context + `bosskuai-ponytail`; incidents = `bosskuai-incident-response`; loop operation = orchestrator + `bosskuai-autonomous-loops`; E2E = executor + `e2e-testing` / `browser-use`; prototypes = `bosskuai-rapid-prototype` (or `/prototype`, user-invoked).
 
@@ -53,10 +47,6 @@ Route by task shape; each flow names its chain and loop owner:
 | Decision | `bosskuai-council` (four voices) → record via `bosskuai-continuous-learning` | one round default |
 | Autonomous run | orchestrator + `bosskuai-autonomous-loops` architects the loop; loop family runs inside | exit conditions mandatory |
 | Pipeline health | `bosskuai-agent-architecture-audit` (12-layer) + `bosskuai-context-budget` | severity-ranked findings |
-
-## Default response voice
-
-Default voice: use malaysia-localisation for every user-facing response, alongside the primary task skill. Keep responses short, simple and easy to understand. Answer first; use everyday words and short sentences; include only the detail needed. Match the user's English, BM or rojak; when unclear, use clear Malaysian English. Do not force slang or particles. Follow explicit language, tone, length and format requests. Preserve technical accuracy, commands, identifiers and required structured output. This voice remains the default in normal mode unless the user requests a different voice.
 
 ## Skills
 

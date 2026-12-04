@@ -210,19 +210,25 @@ test("run: bad arguments exit 2 with a one-line reason", async () => {
   assert.match(r.stderr.split("\n")[0], /layout check not run: only http/);
 });
 
-test("run: Playwright not installed exits 2 with the one-time install hint (resolver injected)", async () => {
+test("run: Playwright not installed exits 2 with the test image hint (resolver injected)", async () => {
   const missing = () => loadPlaywright({ cwd: "C:/nowhere", resolve: () => { throw new Error("Cannot find module"); } });
   const r = await run(["http://127.0.0.1:1/"], { loadPlaywright: missing });
   assert.equal(r.code, 2);
   assert.match(r.stderr, /Playwright cannot be resolved/);
-  assert.match(r.stderr, /npm i -D playwright && npx playwright install chromium/);
+  assert.match(r.stderr, /put Playwright in the test image/);
 });
 
-test("run: browser missing exits 2 with the browser install hint", async () => {
-  const fake = { chromium: { launch: async () => { throw new Error("browserType.launch: Executable doesn't exist at /x"); } } };
+test("run: unavailable Edge exits 2 with the Edge hint and no fallback launch", async () => {
+  const launches = [];
+  const fake = { chromium: { launch: async (options) => {
+    launches.push(options);
+    throw new Error("browserType.launch: Executable doesn't exist at /x");
+  } } };
   const r = await run(["http://127.0.0.1:1/"], { loadPlaywright: async () => fake });
   assert.equal(r.code, 2);
-  assert.match(r.stderr, /npx playwright install chromium/);
+  assert.deepEqual(launches, [{ channel: "msedge" }]);
+  assert.match(r.stderr, /Microsoft Edge Stable \(msedge\)/);
+  assert.match(r.stderr, /No browser is downloaded or substituted/);
 });
 
 test("run: page that fails to load exits 2", async () => {

@@ -1,15 +1,17 @@
 import errno
+import io
 import json
 import os
 import stat
 import tempfile
 import unittest
 import zipfile
+from contextlib import redirect_stderr
 from pathlib import Path
 from unittest import mock
 
 from bossku import vault
-from bossku.memory import save_user_config
+from bossku.memory import memory_directory, save_user_config
 
 
 def write(path: Path, text: str) -> Path:
@@ -63,6 +65,7 @@ class SyncTests(unittest.TestCase):
             self.assertTrue((w.base / "Shop" / "agent-rules" / "AGENTS.md").is_file())
             self.assertTrue((w.base / "Shop" / "imported" / "repo-memory" / "decisions.md").is_file())
             index = (w.base / "Index.md").read_text(encoding="utf-8")
+            self.assertTrue(index.startswith("---\ngenerated: true\n---\n"))
             self.assertIn("[[Shop/claude-memory/MEMORY", index)
             self.assertIn("## Rules for all projects", index)
 
@@ -75,6 +78,20 @@ class SyncTests(unittest.TestCase):
             note.write_text("two", encoding="utf-8")
             again = vault.sync(w.root, home=w.home, force=True)
             self.assertIn("Shop/claude-memory/MEMORY.md", [c.replace("\\", "/") for c in again["changed"]])
+
+    def test_sync_and_tidy_keep_a_user_index_and_report_the_skip(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            w = World(tmp, vault_folder="Projects")
+            content = "---\ngenerated: false\n---\n\nMy project index\n\ngenerated: true\n"
+            index = write(w.vault / "Projects" / "Index.md", content)
+            write(w.root / "AGENTS.md", "rules")
+            for run in (lambda: vault.sync(w.root, home=w.home, force=True),
+                        lambda: vault.apply_tidy([], home=w.home)):
+                with redirect_stderr(io.StringIO()) as warning:
+                    self.assertEqual(run()["status"], "ok")
+                self.assertIn("Skipped", warning.getvalue())
+                self.assertIn(str(index), warning.getvalue())
+                self.assertEqual(index.read_text(encoding="utf-8"), content)
 
     def test_a_sibling_folder_with_a_longer_name_is_not_part_of_the_project(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -96,15 +113,51 @@ class SyncTests(unittest.TestCase):
             self.assertEqual(vault.sync(other, home=w.home)["status"], "ok")          # another project is not held back
             self.assertTrue((w.base / "Blog" / "claude-memory" / "MEMORY.md").is_file())
 
-    def test_a_namespace_cannot_leave_the_vault_and_matches_where_notes_are_saved(self):
+    def test_custom_folder_is_shared_by_memory_sync_and_tidy(self):
         with tempfile.TemporaryDirectory() as tmp:
             w = World(tmp)
-            save_user_config({**w.cfg, "memory_project_namespaces": {str(w.root): "../../escape ns"}}, w.home)
             write(w.root / "AGENTS.md", "rules")
-            result = vault.sync(w.root, home=w.home, force=True)
-            self.assertEqual(result["namespace"], "------escape-ns")
-            self.assertTrue((w.base / "------escape-ns" / "agent-rules" / "AGENTS.md").is_file())
-            self.assertFalse((w.tmp / "escape ns").exists())
+            vault.sync(w.root, home=w.home)
+            name = "Kawan (PAIA)"
+            save_user_config({**w.cfg, "vault_folder": "Projects",
+                              "memory_project_namespaces": {str(w.root): name}}, w.home)
+            project_dir = w.vault / "Projects" / name
+            self.assertEqual(memory_directory(w.root, home=w.home), project_dir)
+            self.assertEqual(vault.sync(w.root, home=w.home)["namespace"], name)
+            self.assertTrue((project_dir / "agent-rules" / "AGENTS.md").is_file())
+            empty = w.vault / "Projects" / "empty" / "nested"
+            empty.mkdir(parents=True)
+            plan = vault.plan_tidy(home=w.home)
+            self.assertEqual(plan, [])
+            self.assertEqual(vault.apply_tidy(plan, home=w.home)["done"]["remove-empty-folder"], 0)
+            self.assertTrue(empty.is_dir())
+
+    def test_unsafe_namespaces_are_rejected_by_memory_and_vault_sync(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            w = World(tmp)
+            write(w.root / "AGENTS.md", "rules")
+            for name in ("../../escape", "..\\escape", "a..b", "/outside", "C:outside", "a\x00b", "a\x7fb",
+                         "a<b", "a>b", 'a"b', "a|b", "a?b", "a*b", "name.", "name ", "NUL", "CONIN$", "conout$.md"):
+                with self.subTest(name=name):
+                    save_user_config({**w.cfg, "memory_project_namespaces": {str(w.root): name}}, w.home)
+                    with self.assertRaisesRegex(ValueError, "project folder name"):
+                        memory_directory(w.root, home=w.home)
+                    with self.assertRaisesRegex(ValueError, "project folder name"):
+                        vault.sync(w.root, home=w.home, force=True)
+            self.assertFalse(any(w.base.iterdir()))
+
+    def test_invalid_vault_folder_is_rejected_by_memory_and_vault_commands(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            w = World(tmp)
+            for folder in (None, 5, "", " ", ".hidden", "a..b", "a/b", "a\\b", "C:drive", "name.", "name ", "CONIN$", "CONOUT$"):
+                with self.subTest(folder=folder):
+                    save_user_config({**w.cfg, "vault_folder": folder}, w.home)
+                    with self.assertRaisesRegex(ValueError, "vault_folder must be"):
+                        memory_directory(w.root, home=w.home)
+                    with self.assertRaisesRegex(ValueError, "vault_folder must be"):
+                        vault.sync(w.root, home=w.home, force=True)
+                    with self.assertRaisesRegex(ValueError, "vault_folder must be"):
+                        vault.plan_tidy(home=w.home)
 
     def test_a_missing_bosskuai_folder_is_not_an_error(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -169,6 +222,45 @@ class MergeTests(unittest.TestCase):
 
 
 class TidyTests(unittest.TestCase):
+    def test_shared_folder_merges_only_claimed_repos_with_memory_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            w = World(tmp, vault_folder="Projects")
+            base = w.vault / "Projects"
+            api = write(base / "api" / "decisions.md", ENTRY_A)
+            web = write(base / "web" / "decisions.md", ENTRY_B)
+            personal = write(base / "web" / "Overview.md", "Personal notes")
+            mirror = write(base / "api" / "claude-memory" / "MEMORY.md", "Agent memory")
+            for name in ("api", "web"):
+                write(w.home / ".bosskuai" / "memory-project-registry" / f"{name}.json", json.dumps({
+                    "project_root": str(w.root / name), "memory_dir": str(base / name),
+                }))
+            (w.root / "notes").mkdir()
+            unclaimed = write(base / "notes" / "decisions.md", "Personal decisions")
+            plan = vault.plan_tidy(home=w.home)
+            self.assertEqual({step["source"] for step in plan}, {str(api), str(mirror)})
+            added = write(api.parent / "Draft.md", "Added after planning")
+            self.assertEqual(vault.apply_tidy(plan, home=w.home)["done"]["merge"], 0)
+            self.assertTrue(api.is_file())
+            added.unlink()
+            result = vault.apply_tidy(plan, home=w.home)
+            self.assertEqual(result["status"], "ok")
+            self.assertEqual((base / "Shop" / "repos" / "api" / "decisions.md").read_text(encoding="utf-8"), ENTRY_A)
+            self.assertTrue(api.parent.is_dir())
+            self.assertEqual(web.read_text(encoding="utf-8"), ENTRY_B)
+            self.assertEqual(personal.read_text(encoding="utf-8"), "Personal notes")
+            self.assertEqual(unclaimed.read_text(encoding="utf-8"), "Personal decisions")
+
+    def test_tidy_ignores_claims_for_a_folder_in_another_vault_base(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            w = World(tmp, vault_folder="Projects")
+            chat = w.tmp / "Codex" / "Old Chat"
+            chat.mkdir(parents=True)
+            write(w.home / ".bosskuai" / "memory-project-registry" / "a.json", json.dumps({
+                "project_root": str(chat), "memory_dir": str(w.base / "Personal"),
+            }))
+            write(w.vault / "Projects" / "Personal" / "decisions.md", ENTRY_A)
+            self.assertEqual(vault.plan_tidy(home=w.home), [])
+
     def build(self, w: World) -> None:
         write(w.base / "Shop" / "decisions.md", "# Decisions\n\n" + ENTRY_A + "\n")
         write(w.base / "Shop" / "decisions.md.conflict.md", "# Decisions\n\nold copy\n")

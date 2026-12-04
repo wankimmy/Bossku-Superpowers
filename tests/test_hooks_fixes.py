@@ -294,7 +294,7 @@ class LauncherNameTests(unittest.TestCase):
             copy = {"hooks": [{"type": "command", "command": hint, "timeout": 10}]}
             path.write_text(json.dumps({"hooks": {"UserPromptSubmit": [copy] * 10 + [command_hook("echo mine")]}}), encoding="utf-8")
             result = install_hooks(home=home, tools=("codex",))["codex"]
-            self.assertEqual((result["added"], result["copies_removed"]), (["Stop", "SessionEnd"], 9))   # the hint was there: folded, not added
+            self.assertEqual((result["added"], result["copies_removed"]), (["Stop", "SessionEnd", "session-brief"], 9))
             self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["hooks"]["UserPromptSubmit"], [copy, command_hook("echo mine")])
             self.assertEqual(codex_hint_commands(home), [hint])
             before = path.read_bytes()
@@ -557,6 +557,70 @@ class CodexConfigTests(unittest.TestCase):
         path = codex / "config.toml"
         path.write_bytes(text.encode("utf-8"))
         return path
+
+    def test_session_brief_install_and_uninstall_are_idempotent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            path = self.config(tmp, "").with_name("hooks.json")
+            other = command_hook("echo mine")
+            path.write_text(json.dumps({"hooks": {"SessionStart": [other]}}), encoding="utf-8")
+            result = install_hooks(home=home, tools=("codex",))["codex"]
+            self.assertIn("SessionStart", result["events"])
+            data = json.loads(path.read_bytes())["hooks"]
+            self.assertEqual(data["SessionStart"][0], other)
+            self.assertIn("session-brief", data["SessionStart"][1]["hooks"][0]["command"])
+            self.assertEqual(data["SessionEnd"][0]["hooks"][0]["timeout"], 3)
+            before = path.read_bytes()
+            self.assertEqual(install_hooks(home=home, tools=("codex",))["codex"]["status"], "already_installed")
+            self.assertEqual(path.read_bytes(), before)
+            self.assertEqual(uninstall_hooks(home=home, tools=("codex",))["codex"]["status"], "removed")
+            self.assertEqual(json.loads(path.read_bytes())["hooks"], {"SessionStart": [other]})
+            self.assertEqual(uninstall_hooks(home=home, tools=("codex",))["codex"]["status"], "not_installed")
+
+    def test_native_memory_setting_preserves_the_rest_of_the_config(self):
+        from bossku.install import disable_codex_memories
+
+        variants = [
+            ('model = "gpt"\n[other]\nmemories = true\n', True),
+            ('[features]\r\nhooks = true\r\nmemories = true # comment\r\n', True),
+            ('features.memories = true # comment\nfeatures.hooks = true\n', True),
+            ('features = { hooks = true, memories = true }\n', True),
+            ('features = { hooks = true }\n', True),
+            ('[features]\nmemories = false # leave it\n', False),
+        ]
+        for original, changed in variants:
+            with self.subTest(original=original), tempfile.TemporaryDirectory() as tmp:
+                path = self.config(tmp, original)
+                parsed = tomllib.loads(original)
+                parsed.setdefault("features", {})["memories"] = False
+                self.assertEqual(disable_codex_memories(Path(tmp))["changed"], changed)
+                raw = path.read_bytes()
+                self.assertEqual(tomllib.loads(raw.decode("utf-8")), parsed)
+                if "\r\n" in original:
+                    self.assertEqual(raw.count(b"\r\n"), raw.count(b"\n"))
+                if "# comment" in original:
+                    self.assertIn(b"# comment", raw)
+                self.assertFalse(disable_codex_memories(Path(tmp))["changed"])
+                self.assertEqual(path.read_bytes(), raw)
+
+    def test_missing_memory_setting_is_added_to_a_crlf_features_table(self):
+        from bossku.install import disable_codex_memories
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.config(tmp, "[features] # keep\r\nhooks = true\r\n")
+            self.assertTrue(disable_codex_memories(Path(tmp))["changed"])
+            self.assertEqual(path.read_bytes(), b"[features] # keep\r\nmemories = false\r\nhooks = true\r\n")
+
+    def test_config_replace_failure_keeps_the_original_and_cleans_up(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            save_user_config({"profile": "core"}, home)
+            with mock.patch("bossku.paths.os.replace", side_effect=PermissionError):
+                with self.assertRaises(PermissionError):
+                    save_user_config({"profile": "full"}, home)
+            cfg = home / ".bosskuai" / "config.json"
+            self.assertEqual(json.loads(cfg.read_bytes()), {"profile": "core"})
+            self.assertEqual(list(cfg.parent.iterdir()), [cfg])
 
     def test_an_explicit_false_is_kept_and_reported(self):
         with tempfile.TemporaryDirectory() as tmp:

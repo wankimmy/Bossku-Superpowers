@@ -51,26 +51,40 @@ _NOT_DESIGN = re.compile(
     r"codeowners|cron|queue workers?|schedulers?|middleware|rate limit(?:ing|s)?|cach(?:e|es|ing)|nullable|sitemaps?|"
     r"form requests?|soft deletes?|load time|nginx|package\.json|service class(?:es)?|export jobs?)\b", re.I)
 
+UI_STACK = (
+    "Follow project DESIGN.md and keep the existing UI stack. "
+    "Apply the Hallmark Floor to all UI, run unslop on existing UI, and finish with antislop."
+)
+_NEW_UI = "Use hallmark for new screens and pages."
+_ASTRYX = "Use astryx for new React web apps without a UI library."
+_WEB_COMPONENTS = (
+    "Check 21st-ui before hand-writing common web components when MCP is configured. Adapt them to project tokens."
+)
+_ILLUSTRATIONS = "Use hairline-create for empty states, onboarding and explainers, or hairline-adopt for supplied SVGs."
+
 WEB_REMINDER = ("BosskuAI design direction: showcase web (marketing site, landing page, portfolio, campaign, agency). "
                 "Load bosskuai-taste (the house rule): concept and one signature moment first, finish with the jury "
                 "score on a public URL or a local production build, unless the user or DESIGN.md names another style. "
-                "If the product type is unclear, say which type you assumed.")
+                f"If the product type is unclear, say which type you assumed. {UI_STACK} "
+                f"{_WEB_COMPONENTS} {_ILLUSTRATIONS}")
 TASK_REMINDER = ("BosskuAI design direction: task-first public page (storefront, checkout, booking, docs, pricing). "
                  "Familiar commerce and form patterns, native scroll, trust and clarity first; house craft for type, "
                  "spacing and imagery; no intro loader, no scroll theatre. Follow bosskuai-ui-ux-design-to-code. If the "
-                 "product type is unclear, say which type you assumed.")
+                 f"product type is unclear, say which type you assumed. {UI_STACK} "
+                 f"{_NEW_UI} {_ASTRYX} {_WEB_COMPONENTS} {_ILLUSTRATIONS}")
 PRODUCT_REMINDER = ("BosskuAI design direction: product UI (SaaS, ERP/CRM/HRMS, dashboard, admin, internal tool, forms). "
                     "The project's own design system and component library first; familiar navigation and controls; "
                     "task efficiency; no concept card, no signature moment, no jury. Follow "
                     "bosskuai-ui-ux-design-to-code; the verdict is a task walkthrough, the state list, the layout "
-                    "check and screenshots. If the product type is unclear, say which type you assumed.")
+                    f"check and screenshots. If the product type is unclear, say which type you assumed. {UI_STACK} "
+                    f"{_NEW_UI} {_ASTRYX} {_WEB_COMPONENTS} {_ILLUSTRATIONS}")
 APP_REMINDER = ("BosskuAI design direction: consumer or mobile app. Follow platform conventions first (native navigation, back "
                 "behaviour, safe areas, thumb reach, keyboard avoidance), then the product UI rules in "
                 "bosskuai-ui-ux-design-to-code. Engagement features only as the engagement ethics checklist allows. "
-                "If the product type is unclear, say which type you assumed.")
+                f"If the product type is unclear, say which type you assumed. {UI_STACK} {_NEW_UI} {_ILLUSTRATIONS}")
 NEUTRAL_REMINDER = ("BosskuAI design direction: the product type is not clear from the request. Pick one (showcase web, "
                     "task-first public page, product UI, consumer or mobile app), say in one line which type you "
-                    "assumed, and follow its rule. For existing UI, follow the project's own design system.")
+                    f"assumed, and follow its rule. {UI_STACK}")
 
 
 def design_reminder(prompt: str) -> str | None:

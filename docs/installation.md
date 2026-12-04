@@ -100,7 +100,7 @@ Pick how much of the library your agent lists in every session:
 
 | Profile | Lists in the agent | Reach the rest | Best for |
 |---|---|---|---|
-| `lean` (default for a first install) | 28 everyday engineering and process skills with short descriptions | `bossku skills find` / `bossku skills show`, installed whole in `~/.bosskuai/library` | Most people; the smallest per-session cost |
+| `lean` (default for a first install) | 29 everyday engineering and process skills with short descriptions | `bossku skills find` / `bossku skills show`, installed whole in `~/.bosskuai/library` | Most people; the smallest per-session cost |
 | `core` | Co-founder essentials plus the **loop-engineering** pack | Not installed | A minimal set |
 | `engineering` | Every listable skill except the 52 of the marketingskills pack (about 200) | `bossku skills find` / `bossku skills show` read library-only skills from the repo checkout | People who build software and do not need the marketing set |
 | `full` | All 258 listable skills | `bossku skills find` / `bossku skills show` read library-only skills from the repo checkout | Hosts with a very large skill budget |
@@ -227,3 +227,17 @@ bossku uninstall --purge  # also removes ~/.bosskuai/config.json, the Bossku Sup
 ```
 
 Uninstall keeps project memory in its configured location. It deletes the shared `references/`, `site/` and `docs/memory.md` copies under `~/.agents` and `~/.claude` only when they are unchanged from the repo, so a file you edited stays.
+
+**Rules copy.** Some people paste this repo's `AGENTS.md` at the top of `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` or `~/.config/opencode/AGENTS.md`, with the relative links made absolute, so every project gets the rules. The copy ends at the first `<!-- bosskuai:end -->` line. `bossku install` and `bossku update` refresh such a copy, and only while it is unedited. A copy with no stamp yet is picked up by itself only when it matches the current `AGENTS.md` exactly; an older pasted copy needs `bossku update --replace-rules-copy` once. Bossku never creates a copy; if your file has none, it is not touched. To prove the copy is still Bossku's, Bossku writes one stamp line right after the end marker: `<!-- bosskuai:rules-copy sha256=... -->`, the hash of the copy. If the hash no longer matches, you edited the copy, so it is left alone and the summary says so. Your own text below the stamp is kept as it is, apart from the memory and voice blocks that Bossku manages there. `bossku update --replace-rules-copy` (also on `install`) replaces an edited copy, or a copy with no stamp, and first saves the whole old file beside it as `<name>.bossku-bak`. Everything above the end marker is replaced, so keep your own notes below it, and later replacements keep distinct edits in numbered backups. A very old pasted copy may need a manual clean-up after a replace. `bossku uninstall` leaves the copy and its stamp in place, because it is your file.
+
+## Obsidian project folders
+
+Project memory lives in `<vault>/<vault_folder>/<project>/`, so your notes and agent memory can share a project folder. A fresh install sets `vault_folder` to `Projects`. When a vault is configured and no storage mode has been saved, `bossku install` defaults to Obsidian storage. Use `--memory-storage repo` to keep repo storage.
+
+```bash
+bossku install --vault "/path/to/Obsidian/Vault" --vault-folder "Projects"
+```
+
+Preview the upgrade with `bossku update --dry-run`. Install and update fill the nine project notes, merge a legacy `BosskuAI` folder into `Projects` when no folder was set, and import known repo memory before switching to Obsidian. The summary lists merges, archive moves and unresolved projects. A saved custom folder stays in use. See [memory upgrades](memory.md#upgrading-existing-memory) for archive and backup locations.
+
+Use `memory_project_namespaces` to match project names already in your vault. Project names can include spaces, `&`, parentheses and apostrophes, as in `Bean & Bolt` and `Kawan (PAIA)`.

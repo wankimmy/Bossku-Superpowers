@@ -325,6 +325,13 @@ class RecallTests(LearnCase):
         out = session_output(json.dumps({"cwd": str(self.project), "source": "resume"}), home=self.home)
         self.assertIn("powershell-commands", out["hookSpecificOutput"]["additionalContext"])
 
+    def test_a_malformed_learned_skill_does_not_hide_the_other_skills(self):
+        self.apply(create())
+        broken = self.store() / "broken"
+        broken.mkdir()
+        (broken / "SKILL.md").write_bytes(b"\xff")
+        self.assertIn("powershell-commands", learned_index(self.project, home=self.home))
+
     def test_cli_apply_list_show(self):
         path = self.project / "i.json"
         path.write_text(json.dumps(create()), encoding="utf-8")
@@ -427,6 +434,17 @@ class LearnGateTests(LearnCase):
         gate = self.gate()
         self.assertEqual(gate["decision"], "block")
         self.assertIn("made 10 tool calls", gate["reason"])
+
+    def test_tail_scan_deduplicates_old_ids_and_resets_after_truncation(self):
+        self.calls_with_ids(0, 9)
+        self.assertEqual(self.gate(), {})
+        self.calls_with_ids(0, 9)
+        self.assertEqual(self.gate(), {})
+        self.calls_with_ids(9, 1)
+        self.assertIn("made 10 tool calls", self.gate()["reason"])
+        self.transcript.write_bytes(b"")
+        self.calls_with_ids(20, 10)
+        self.assertIn("made 10 tool calls", self.gate()["reason"])
 
     def test_a_learn_or_remember_call_restarts_the_count(self):
         learn_calls = {

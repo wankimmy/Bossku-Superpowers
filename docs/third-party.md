@@ -7,6 +7,10 @@ Bossku Superpower vendors Agent Skills from these open-source upstream projects.
 | marketingskills | [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills) | MIT | Copyright (c) 2025 Corey Haines |
 | superpowers | [obra/superpowers](https://github.com/obra/superpowers) | MIT | Copyright (c) 2025 Jesse Vincent |
 | hallmark | [Nutlope/hallmark](https://github.com/Nutlope/hallmark) | MIT | Copyright (c) 2026 Hallmark contributors |
+| astryx | [meta/astryx](https://github.com/meta/astryx) | MIT | Copyright (c) 2026 Meta Platforms, Inc. |
+| hairline | [lucasmarkes/hairline](https://github.com/lucasmarkes/hairline) | MIT | Copyright (c) 2026 Lucas Marques |
+| unslop | [heydamir/unslop](https://github.com/heydamir/unslop) | CC BY 4.0 | unslop by Damir Sokolovsky ([@heydamir](https://x.com/heydamir)) |
+| magic-mcp | [21st-dev/magic-mcp](https://github.com/21st-dev/magic-mcp) | ISC | Copyright (c) 2026 21st.dev |
 | browser-use | [browser-use/browser-use](https://github.com/browser-use/browser-use) | MIT | Copyright (c) 2024 Gregor Zunic |
 | graphify | [Graphify-Labs/graphify](https://github.com/Graphify-Labs/graphify) | MIT | Copyright (c) 2026 Safi Shamsi |
 | markitdown | [microsoft/markitdown](https://github.com/microsoft/markitdown) | MIT | Copyright (c) Microsoft Corporation |
@@ -56,7 +60,7 @@ Adapted first-party skills also gained quality-bar lines on 2026-10-30 (user rul
 
 `antislop` vendors the upstream six-skill suite unchanged. Bossku adds routing metadata in its generated index rather than rewriting the vendored skill text.
 
-`hallmark` moved from the recorded `togethercomputer/hallmark` (now 404) to `Nutlope/hallmark`; the vendored `SKILL.md` matches it apart from line endings. Its 21-theme catalog lives in upstream `site/css/tokens.css`, vendored at `site/css/tokens.css` because every hallmark link resolves `../../site/css/tokens.css`; `bossku install` copies `site/` next to the installed skills for the same reason.
+`unslop` is CC BY 4.0. Keep the attribution and include `unslop by @heydamir` in story videos. `21st-ui` requires the 21st MCP server and the owner's API key, both set up separately. `astryx` requires `@astryxdesign/cli`. The Hairline scripts require Node, and `look.mjs` installs `playwright-core` on first use. Hallmark moved from `togethercomputer/hallmark` to `Nutlope/hallmark`. Hallmark v2 uses its own theme files, so the vendored `site/css/tokens.css` is unused by this version and `site/` is kept for now.
 
 `greptile` is not a vendored pack: `bosskuai-greptile-review-loop` and `bosskuai-pr-check` are first-party adaptations of `greptileai/skills`, kept under the upstream MIT notice above. Local deviations to re-apply on any resync: `git add` scoped to the files changed for the comments, a test and lint gate plus one ask before the first push, only Greptile-bot threads resolved without a code change (never a human reviewer's), bounded polling loops, paginated inline comments, and no `p4 review` commands (they do not list or mark reviews), and `allowed-tools` limited to read-only `git`, `gh`, `glab` and `p4` commands (`p4 client -o` only) plus `git add` and `git commit`, so a push, merge or shelve goes through the normal permission prompt. `gh api` and `glab api` are not pre-approved either: one API call can merge a pull request or move a branch, so every API call, reads included, gets the normal prompt. Local additions from 2026-10-30 (user rules) to re-apply too: `bosskuai-greptile-review-loop` ends only with CI green on the head, re-reads the whole diff each round, treats a real bug or a High or Critical finding as actionable, and points to the shared quality bar; `bosskuai-pr-check` reads the whole diff, treats a red or pending check as not clear, checks the description and the linked issue against the diff, checks screenshots for visual changes state by state (a confusing or wrong-for-the-state message is a must-fix), flags agent working files that do not belong in the PR, and points to the shared quality bar.
 
@@ -66,7 +70,7 @@ Deliberately not vendored (recorded under `excluded` in `skills/vendored.json` s
 
 `scroll-world` local deviation to re-apply on any resync: its `allowed-tools` drops the blanket `Bash` grant and pre-approves only `higgsfield workspace`, `higgsfield model`, `ffmpeg`, `ffprobe` and `mkdir`, so `higgsfield generate` (it spends credits) asks first. `bossku validate` rejects a blanket shell grant or a catch-all for a CLI that can push, publish or deploy, in any skill.
 
-Support files that vendored skills link at the repo root are vendored at those paths and installed next to the skill folders: `tools/integrations/` (six marketingskills integration guides that `link-building` links) and `docs/capability-surface-selection.md` (ECC, linked from `mcp-server-patterns`). `hallmark` links `../../docs/recipes.md` and `../../docs/study-examples.md` as human-only reading, but upstream ships neither file, so those two links stay broken until upstream adds them.
+Support files that vendored skills link at the repo root are vendored at those paths and installed next to the skill folders: `tools/integrations/` (six marketingskills integration guides that `link-building` links) and `docs/capability-surface-selection.md` (ECC, linked from `mcp-server-patterns`).
 
 `opendataloader-pdf` vendors the complete upstream `skills/odl-pdf/` bundle unchanged. Its maintenance-only sibling is intentionally excluded, and the optional OpenDataLoader runtime is not installed automatically.
 

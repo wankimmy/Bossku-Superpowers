@@ -8,7 +8,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from bossku.filelock import locked
-from bossku.paths import ensure_inside, project_memory_dir, user_config_path, vault_export_dir
+from bossku.paths import (
+    atomic_write_bytes, auto_project_segment, ensure_inside, project_memory_dir, user_config_path,
+    vault_export_dir, vault_folder_name,
+)
 from bossku.redact import redact_note
 
 ALLOWED_KINDS = frozenset({"decision", "plan", "learning", "project"})
@@ -16,8 +19,20 @@ KIND_TO_FILE = {
     "decision": "decisions.md",
     "plan": "plans.md",
     "learning": "learnings.md",
-    "project": "project.md",
+    "project": "README.md",
 }
+NOTE_TEMPLATES = {
+    "README.md": "# Project\n\nOne-paragraph summary of what this repo is and who it serves.\n",
+    "stack.md": "# Stack\n\nList tools and exact versions.\n",
+    "features.md": "# Features\n\nDescribe the supported features.\n",
+    "architecture.md": "# Architecture\n\nDescribe components and their connections.\n",
+    "sop.md": "# SOP\n\nRecord repeatable operating procedures.\n",
+    "decisions.md": "# Decisions\n\nDurable decisions only.\n",
+    "plans.md": "# Plans\n\nActive and recent plans.\n",
+    "learnings.md": "# Learnings\n\nVerified lessons worth repeating.\n",
+    "handoff.md": "# Handoff\n\nEphemeral continuation state. Clear when done.\n",
+}
+
 TEMP_SKIP = "the project is in the OS temp folder, so it is not copied to a vault outside it"
 # Notes from a folder that is not a project (a Codex chat folder, a scratch folder) all go to this one vault folder,
 # so throwaway folder names never become top-level vault folders.
@@ -32,9 +47,7 @@ def load_user_config(home: Path | None = None) -> dict:
 
 
 def save_user_config(data: dict, home: Path | None = None) -> None:
-    path = user_config_path(home)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    atomic_write_bytes(user_config_path(home), json.dumps(data, indent=2).encode("utf-8"))
 
 
 def memory_project_root(project: Path, *, home: Path | None = None) -> Path:
@@ -51,6 +64,19 @@ def _memory_project_root(project: Path, cfg: dict) -> Path:
     if matches:
         return max(matches, key=lambda root: len(root.parts))
     return git_top(resolved) or resolved
+
+
+def _vault_ignored(root: Path, vault: Path) -> bool:
+    """True when `vault` is a direct child of `root` and root's .gitignore lists it exactly (a workspace that holds
+    its own vault). Read, not `git check-ignore`: no subprocess on the hook path, and only an exact entry counts."""
+    if vault.parent != root:
+        return False
+    try:
+        lines = (root / ".gitignore").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return False
+    name = vault.name
+    return any(line.strip() in (name, name + "/", "/" + name, "/" + name + "/") for line in lines)
 
 
 def git_top(path: Path) -> Path | None:
@@ -95,6 +121,7 @@ def _memory_location(project: Path, *, home: Path | None = None) -> tuple[str, P
     cfg = load_user_config(home)
     storage = cfg.get("memory_storage", "repo")
     if storage == "repo":
+        vault_folder_name(cfg)
         return storage, project.resolve(), project_memory_dir(project)
     if storage != "obsidian":
         raise ValueError(f"unknown memory_storage: {storage!r}")
@@ -109,6 +136,19 @@ def _memory_location(project: Path, *, home: Path | None = None) -> tuple[str, P
     if not vault.is_dir():
         raise ValueError("Obsidian vault unavailable; memory was not saved")
     project_root = _memory_project_root(project, cfg)
+    namespace = project_namespace(project_root, cfg, vault, home=home)
+    target = vault_export_dir(vault, namespace, cfg).resolve()
+    project_roots = (project.resolve(), project_root)
+    if any((target == root or root in target.parents) and not _vault_ignored(root, vault) for root in project_roots):
+        raise ValueError("Obsidian memory must be outside the code repository "
+                         "(or list the vault folder in that repo's top-level .gitignore)")
+    if namespace != INBOX:          # the inbox is shared by every non-project folder, so nobody owns it
+        _check_memory_owner(project_root, target, home=home)
+    return storage, project_root, target
+
+
+def project_namespace(project_root: Path, cfg: dict, vault: Path, *, home: Path | None = None) -> str:
+    """Use an explicit project name when configured, or derive one from the checkout."""
     namespaces = cfg.get("memory_project_namespaces", {})
     if not isinstance(namespaces, dict) or any(
         not isinstance(root, str) or not root.strip()
@@ -116,19 +156,11 @@ def _memory_location(project: Path, *, home: Path | None = None) -> tuple[str, P
         for root, name in namespaces.items()
     ):
         raise ValueError("memory_project_namespaces must map project paths to nonempty names")
-    names = {name.strip() for root, name in namespaces.items()
+    names = {name for root, name in namespaces.items()
              if Path(root).resolve() == project_root}
     if len(names) > 1:
         raise ValueError("memory_project_namespaces has conflicting names for this project")
-    namespace = next(iter(names), None) or auto_namespace(project_root, cfg, vault, home=home)
-    target = vault_export_dir(vault, namespace)
-    target = ensure_inside(target, vault)
-    project_roots = (project.resolve(), project_root)
-    if any(target == root or root in target.parents for root in project_roots):
-        raise ValueError("Obsidian memory must be outside the code repository")
-    if namespace != INBOX:          # the inbox is shared by every non-project folder, so nobody owns it
-        _check_memory_owner(project_root, target, home=home)
-    return storage, project_root, target
+    return next(iter(names), None) or auto_namespace(project_root, cfg, vault, home=home)
 
 
 def auto_namespace(project_root: Path, cfg: dict, vault: Path, *, home: Path | None = None) -> str:
@@ -140,14 +172,14 @@ def auto_namespace(project_root: Path, cfg: dict, vault: Path, *, home: Path | N
     """
     roots = cfg.get("memory_project_roots") or []
     if any(Path(r).resolve() == project_root for r in roots if isinstance(r, str)):
-        return project_root.name
+        return auto_project_segment(project_root.name)
     if git_top(project_root) == project_root:
         identity = git_identity(project_root)
         if identity:
             for claim in _claims(home):
                 if claim["identity"] == identity and Path(claim["memory_dir"]).is_dir():
-                    return Path(claim["memory_dir"]).name
-        return project_root.name
+                    return auto_project_segment(Path(claim["memory_dir"]).name)
+        return auto_project_segment(project_root.name)
     return INBOX
 
 
@@ -239,17 +271,19 @@ def remember(
     storage, project_root, mem_dir = _memory_location(project, home=home)
     if storage == "obsidian":
         _claim_memory_owner(project_root, mem_dir, home=home)
-    mem_dir.mkdir(parents=True, exist_ok=True)
     target = mem_dir / KIND_TO_FILE[kind]
+    _scaffold(mem_dir, skip=target.name)
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     if storage == "obsidian" and mem_dir.name == INBOX:     # say where an inbox note came from
         cleaned = f"From: {project_root}\n\n{cleaned}"
     entry = f"\n## {stamp}\n\n{cleaned}\n"
     # Two saves of one kind at the same moment take turns: without the lock one note could overwrite the other.
-    with locked(target), target.open("a", encoding="utf-8") as stream:
+    if os.path.islink(target):
+        raise ValueError(f"Symlink in memory scaffold: {target}")
+    with locked(target), target.open("ab") as stream:
         if target.stat().st_size == 0:
-            stream.write(f"# {kind.title()}s\n")
-        stream.write(entry)
+            stream.write(_template_bytes(mem_dir, target.name))
+        stream.write(entry.replace("\n", os.linesep).encode())
     if storage == "obsidian":
         vault_result = {"status": "ok", "storage": "obsidian", "vault_dir": str(mem_dir)}
         return _saved(kind, target, vault_result)
@@ -321,12 +355,11 @@ def sync_project(project: Path, *, home: Path | None = None) -> dict:
         return {"status": "ok", "storage": "obsidian", "exported": [],
                 "conflicts": [], "vault_dir": str(mem_dir), "mirrored": mirrored}
     mem_dir = project_memory_dir(project)
-    if not any((mem_dir / filename).is_file() for filename in KIND_TO_FILE.values()):
+    if not any((mem_dir / filename).is_file() for filename in (*KIND_TO_FILE.values(), "project.md")):
         # The hook runs in whatever folder a session opens in; a folder with no notes gets no vault folder or state file.
         return {"status": "skipped", "reason": "no memory notes in this project"}
-    project_name = project.resolve().name
-    export_base = vault_export_dir(vault, project_name)
-    ensure_inside(export_base, vault)
+    project_name = auto_project_segment(project.resolve().name)
+    export_base = vault_export_dir(vault, project_name, cfg)
     export_base.mkdir(parents=True, exist_ok=True)
     exported: list[str] = []
     conflicts: list[str] = []
@@ -335,14 +368,16 @@ def sync_project(project: Path, *, home: Path | None = None) -> dict:
         # After a state file that could not be read, the copies bossku wrote are not known. A copy that differs may
         # hold your edit, so it is kept as a conflict copy too.
         copies_unknown = state.pop("reset_from", None)
-        for kind, filename in KIND_TO_FILE.items():
+        for filename in (*KIND_TO_FILE.values(), "project.md"):
             src = mem_dir / filename
             if not src.is_file():
                 continue
             content = src.read_text(encoding="utf-8")
+            if content == NOTE_TEMPLATES.get(filename):
+                continue
             digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
             dest = export_base / filename
-            ensure_inside(dest, vault)
+            ensure_inside(dest, export_base)
             if dest.is_file():
                 # Text mode reads CRLF as LF, so the Windows line endings write_text produces are not mistaken for an edit.
                 current = dest.read_text(encoding="utf-8", errors="replace")
@@ -408,16 +443,31 @@ def init_memory_templates(project: Path, *, home: Path | None = None) -> Path:
     storage, project_root, mem = _memory_location(project, home=home)
     if storage == "obsidian":
         _claim_memory_owner(project_root, mem, home=home)
-    mem.mkdir(parents=True, exist_ok=True)
-    templates = {
-        "project.md": "# Project\n\nOne-paragraph summary of what this repo is and who it serves.\n",
-        "decisions.md": "# Decisions\n\nDurable decisions only.\n",
-        "plans.md": "# Plans\n\nActive and recent plans.\n",
-        "learnings.md": "# Learnings\n\nVerified lessons worth repeating.\n",
-        "handoff.md": "# Handoff\n\nEphemeral continuation state. Clear when done.\n",
-    }
-    for name, body in templates.items():
-        path = mem / name
-        if not path.exists():
-            path.write_text(body, encoding="utf-8")
+    _scaffold(mem)
     return mem
+
+
+def _template_bytes(folder: Path, name: str) -> bytes:
+    if name == "README.md":
+        legacy = folder / "project.md"
+        if legacy.is_symlink():
+            raise ValueError(f"Symlink in memory scaffold: {legacy}")
+        if legacy.is_file():
+            return legacy.read_bytes()
+    return NOTE_TEMPLATES[name].replace("\n", os.linesep).encode()
+
+
+def _scaffold(mem: Path, *, skip: str | None = None) -> None:
+    mem.mkdir(parents=True, exist_ok=True)
+    for name in NOTE_TEMPLATES:
+        if name == skip:
+            continue
+        path = mem / name
+        if path.is_symlink():
+            raise ValueError(f"Symlink in memory scaffold: {path}")
+        if path.exists():
+            continue
+        data = _template_bytes(mem, name)
+        with locked(path):
+            if path.stat().st_size == 0:
+                path.write_bytes(data)

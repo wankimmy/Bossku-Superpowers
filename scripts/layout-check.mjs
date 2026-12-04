@@ -6,13 +6,11 @@
 //   node scripts/layout-check.mjs <url> [--widths 320,375,390,768,1024,1440,1920] [--height 900] [--wait <ms>] [--json]
 //
 // Exit 0: no error. Exit 1: at least one finding of kind "error". Exit 2: the check could not run.
-// Playwright is resolved from the project you run this in (the current directory), not from this repo.
-// Nothing is downloaded or installed: if Playwright or its browser is missing, it prints the install command.
-import { createRequire } from "node:module";
-import path from "node:path";
-import { pathToFileURL } from "node:url";
+// Uses the current project's Playwright and the installed Microsoft Edge Stable browser.
 import { isMain } from "../hooks/_lib.mjs";
-import { installHint } from "./shot.mjs";
+import { EDGE_HINT, launchEdge, loadPlaywright, oneLine, PLAYWRIGHT_HINT } from "./shot.mjs";
+
+export { loadPlaywright };
 
 export const DEFAULT_WIDTHS = [320, 375, 390, 768, 1024, 1440, 1920];
 const MAX_ITEMS = 10;
@@ -261,18 +259,7 @@ export function formatPlain(results) {
   return lines.join("\n");
 }
 
-const MISSING_PW = "Playwright is not installed in this project. One-time install (run it yourself):\n  npm i -D playwright && npx playwright install chromium";
-
-// Load Playwright from the project in `cwd`. `resolve` is injectable for tests.
-export async function loadPlaywright({ cwd = process.cwd(), resolve = (id, from) => createRequire(path.join(from, "noop.js")).resolve(id) } = {}) {
-  const file = resolve("playwright", cwd);
-  return import(pathToFileURL(file).href);
-}
-
 // Whole run, no process.exit and no printing: returns { code, stdout, stderr }.
-// A page-thrown message is untrusted: one line, no control or line-separator characters, bounded.
-const oneLine = (err) => String(err?.message || err).split("\n")[0].replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, " ").slice(0, 300);
-
 export async function run(argv, deps = {}) {
   const opts = parseArgs(argv);
   if (opts.error) return { code: 2, stdout: "", stderr: `layout check not run: ${opts.error}\nusage: node scripts/layout-check.mjs <url> [--widths 320,375,...] [--height 900] [--wait <ms>] [--json]` };
@@ -280,15 +267,13 @@ export async function run(argv, deps = {}) {
   try {
     pw = await (deps.loadPlaywright || loadPlaywright)();
   } catch {
-    return { code: 2, stdout: "", stderr: `layout check not run: Playwright cannot be resolved from ${process.cwd()}\n${MISSING_PW}` };
+    return { code: 2, stdout: "", stderr: `layout check not run: Playwright cannot be resolved from ${process.cwd()}\n${PLAYWRIGHT_HINT}` };
   }
-  const chromium = (pw.chromium || pw.default?.chromium);
   let browser;
   try {
-    browser = await chromium.launch();
+    browser = await launchEdge(pw);
   } catch (err) {
-    const msg = String(err?.message || err);
-    return { code: 2, stdout: "", stderr: `layout check not run: browser did not start: ${msg.split("\n")[0]}\n${installHint(msg) || "One-time install:\n  npx playwright install chromium"}` };
+    return { code: 2, stdout: "", stderr: `layout check not run: browser did not start: ${oneLine(err)}\n${EDGE_HINT}` };
   }
   const results = [];
   try {

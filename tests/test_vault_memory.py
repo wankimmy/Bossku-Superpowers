@@ -13,6 +13,7 @@ from bossku.hooks import run_sync_hook
 from bossku.init_project import init_project
 from bossku.install import install_auto_memory_instructions
 from bossku.memory import (
+    auto_namespace,
     init_memory_templates,
     load_user_config,
     memory_directory,
@@ -45,6 +46,47 @@ class VaultMemoryTests(unittest.TestCase):
         self.assertIn('Edited in Obsidian.', target.read_text(encoding='utf-8'))
         self.assertIn('Keep this choice.', target.read_text(encoding='utf-8'))
         self.assertFalse((self.project / '.bossku').exists())
+
+    def test_configured_names_share_a_folder_with_human_notes(self):
+        for folder in ('Bean & Bolt', 'Iman Quest', "Founder's Project"):
+            with self.subTest(folder=folder):
+                cfg = load_user_config(self.home)
+                cfg.update(vault_folder='Projects', memory_project_namespaces={str(self.project): folder})
+                save_user_config(cfg, self.home)
+                project_dir = self.vault / 'Projects' / folder
+                project_dir.mkdir(parents=True)
+                human_note = project_dir / 'Overview.md'
+                human_note.write_text('Human notes.', encoding='utf-8')
+                result = remember(self.project, 'decision', 'Agent notes.', home=self.home)
+                self.assertEqual(Path(result['file']), project_dir / 'decisions.md')
+                self.assertEqual(human_note.read_text(encoding='utf-8'), 'Human notes.')
+        self.assertFalse((self.vault / 'BosskuAI').exists())
+
+    def test_existing_legacy_spelling_is_reused_when_the_exact_folder_is_absent(self):
+        cfg = load_user_config(self.home)
+        cfg['memory_project_namespaces'] = {str(self.project): 'Iman Quest'}
+        save_user_config(cfg, self.home)
+        old_dir = self.vault / 'BosskuAI' / 'Iman-Quest'
+        old_dir.mkdir(parents=True)
+        self.assertEqual(memory_directory(self.project, home=self.home), old_dir)
+        exact_dir = old_dir.with_name('Iman Quest')
+        exact_dir.mkdir()
+        self.assertEqual(memory_directory(self.project, home=self.home), exact_dir)
+
+    def test_repo_names_that_fail_strict_validation_use_legacy_sanitizing(self):
+        project = self.home / 'foo..bar'
+        (project / '.git').mkdir(parents=True)
+        result = remember(project, 'decision', 'Agent notes.', home=self.home)
+        target = self.vault / 'BosskuAI' / 'foo--bar'
+        self.assertEqual(Path(result['file']).parent, target)
+        self.assertEqual(sync_project(project, home=self.home)['mirrored']['namespace'], 'foo--bar')
+        for name, expected in (('name. ', 'name'), ('NUL', 'NUL-'), ('NUL.txt', 'NUL-txt-'),
+                               ('CONIN$', 'CONIN--'), ('CONOUT$', 'CONOUT--')):
+            with self.subTest(name=name):
+                # Simulate checkout names that can exist on another OS.
+                root = self.home / name
+                with mock.patch.object(Path, 'resolve', autospec=True, side_effect=lambda path: path):
+                    self.assertEqual(auto_namespace(root, {'memory_project_roots': [str(root)]}, self.vault), expected)
 
     def test_redaction_runs_before_vault_write(self):
         result = remember(self.project, 'learning', 'api_key=supersecret123', home=self.home)
@@ -102,6 +144,18 @@ class VaultMemoryTests(unittest.TestCase):
         save_user_config({'memory_storage': 'obsidian', 'obsidian_vault': str(vault)}, self.home)
         with self.assertRaisesRegex(ValueError, 'outside the code repository'):
             remember(self.project, 'decision', 'Keep this choice.', home=self.home)
+        self.assertFalse((self.project / '.bossku').exists())
+
+    def test_vault_inside_repo_is_allowed_only_when_gitignored_exactly(self):
+        vault = self.project / 'vault'
+        vault.mkdir()
+        save_user_config({'memory_storage': 'obsidian', 'obsidian_vault': str(vault)}, self.home)
+        (self.project / '.gitignore').write_text('vault-old/\n# vault/\n', encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'outside the code repository'):
+            remember(self.project, 'decision', 'Keep this choice.', home=self.home)
+        (self.project / '.gitignore').write_text('node_modules/\n/vault/\n', encoding='utf-8')
+        remember(self.project, 'decision', 'Keep this choice.', home=self.home)
+        self.assertTrue(any(vault.rglob('decisions.md')))
         self.assertFalse((self.project / '.bossku').exists())
 
     def test_auto_instructions_preserve_user_rules_and_are_idempotent(self):
@@ -338,6 +392,24 @@ class RepoExportTests(unittest.TestCase):
 
     def conflicts(self):
         return sorted(self.copy.parent.glob('decisions.md.conflict*.md'))
+
+    def test_legacy_repo_export_uses_the_configured_vault_folder(self):
+        cfg = load_user_config(self.home)
+        cfg['vault_folder'] = 'Projects'
+        save_user_config(cfg, self.home)
+        result = sync_project(self.project, home=self.home)
+        exported = self.home / 'vault' / 'Projects' / 'repo' / 'decisions.md'
+        self.assertEqual(Path(result['vault_dir']), exported.parent)
+        self.assertEqual(exported.read_text(encoding='utf-8'), self.note.read_text(encoding='utf-8'))
+
+    def test_bad_vault_folder_cannot_partially_save_a_repo_note(self):
+        cfg = load_user_config(self.home)
+        cfg['vault_folder'] = '../outside'
+        save_user_config(cfg, self.home)
+        before = self.note.read_bytes()
+        with self.assertRaisesRegex(ValueError, 'vault_folder must be'):
+            remember(self.project, 'decision', 'Do not write this twice.', home=self.home)
+        self.assertEqual(self.note.read_bytes(), before)
 
     def test_crlf_vault_copy_is_not_a_conflict(self):
         sync_project(self.project, home=self.home)

@@ -141,10 +141,10 @@ class RoutingInventoryTests(unittest.TestCase):
             save_user_config({'installed_from': str(source), 'profile': 'core', 'obsidian_vault': 'vault'}, home)
             with mock.patch('bossku.install.install_user', return_value={}) as install:
                 update_user(home=home)
-                install.assert_called_once_with(root=source, home=home, profile='core', vault='vault')
+                install.assert_called_once_with(root=source, home=home, profile='core')
             with mock.patch('bossku.install.install_user', return_value={}) as install:
                 update_user(root=ROOT, home=home)
-                install.assert_called_once_with(root=ROOT, home=home, profile='core', vault='vault')
+                install.assert_called_once_with(root=ROOT, home=home, profile='core')
 
     def test_portable_install_keeps_shared_skill_sidecars(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -2,7 +2,9 @@ import json
 import unittest
 from pathlib import Path
 
-from bossku.design import APP_REMINDER, NEUTRAL_REMINDER, PRODUCT_REMINDER, TASK_REMINDER, WEB_REMINDER, design_reminder
+from bossku.design import (
+    APP_REMINDER, NEUTRAL_REMINDER, PRODUCT_REMINDER, TASK_REMINDER, UI_STACK, WEB_REMINDER, design_reminder,
+)
 from bossku.hint import hook_output
 from bossku.skills import select_skill_stack
 
@@ -11,6 +13,27 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class DesignReminderTests(unittest.TestCase):
     """The owner's decision (2026-11-17): classify the product first; the house rule is for showcase web only."""
+
+    def test_every_design_reminder_includes_the_default_ui_stack(self):
+        for reminder in (WEB_REMINDER, TASK_REMINDER, PRODUCT_REMINDER, APP_REMINDER, NEUTRAL_REMINDER):
+            with self.subTest(reminder=reminder):
+                self.assertIn(UI_STACK, reminder)
+                for rule in ("Hallmark Floor", "unslop", "antislop"):
+                    self.assertIn(rule, reminder)
+
+    def test_design_reminders_only_include_tools_for_their_surface(self):
+        for reminder, has_taste, has_astryx, has_21st, has_illustrations in (
+            (WEB_REMINDER, True, False, True, True),
+            (TASK_REMINDER, False, True, True, True),
+            (PRODUCT_REMINDER, False, True, True, True),
+            (APP_REMINDER, False, False, False, True),
+            (NEUTRAL_REMINDER, False, False, False, False),
+        ):
+            with self.subTest(reminder=reminder):
+                for skill, expected in (("bosskuai-taste", has_taste), ("astryx", has_astryx),
+                                        ("21st-ui", has_21st), ("hairline-create", has_illustrations),
+                                        ("hairline-adopt", has_illustrations)):
+                    self.assertEqual(skill in reminder, expected, skill)
 
     def test_a_showcase_site_gets_the_house_rule_and_a_jury_score(self):
         for prompt in ("build me a landing page for my coffee brand", "design a portfolio website",
@@ -127,7 +150,12 @@ class AwwwardsRoutingTests(unittest.TestCase):
         for prompt in ("build me a landing page for my coffee brand", "design a portfolio website",
                        "buatkan website untuk kedai kek saya", "bina laman web untuk syarikat saya",
                        "make the homepage look premium like awwwards",
-                       "redesign our marketing site so it stops looking generic"):
+                       "redesign our marketing site so it stops looking generic",
+                       "build a new page for our coffee brand landing site",
+                       "design a new page for my portfolio website",
+                       "design a greenfield page for our agency website",
+                       "redesign an existing landing page for our agency",
+                       "redesign an existing landing page"):
             with self.subTest(prompt=prompt):
                 self.assertEqual(self.primary(prompt), "bosskuai-taste")
 
@@ -137,6 +165,33 @@ class AwwwardsRoutingTests(unittest.TestCase):
 
     def test_a_named_direction_still_wins(self):
         self.assertEqual(self.primary("use hallmark for my landing page"), "hallmark")
+
+    def test_default_ui_skills_route_to_their_tasks(self):
+        for prompt, expected in (
+            ("design a greenfield page", "hallmark"),
+            ("build a new screen for our app", "hallmark"),
+            ("design a new mobile screen", "hallmark"),
+            ("redesign an existing dashboard", "unslop"),
+            ("unslop this dashboard", "unslop"),
+            ("build a new React web app with no UI library", "astryx"),
+            ("add a 21st.dev pricing component", "21st-ui"),
+            ("create an empty state illustration", "hairline-create"),
+            ("adapt this SVG into a Hairline figure", "hairline-adopt"),
+        ):
+            with self.subTest(prompt=prompt):
+                self.assertEqual(self.primary(prompt), expected)
+
+    def test_copy_for_a_new_page_stays_with_copy_editing(self):
+        selected = select_skill_stack("write new page copy for my website", ROOT, limit=3)["selected"]
+        ids = [row["skill_id"] for row in selected]
+        self.assertEqual(ids[0], "copy-editing")
+        self.assertNotIn("hallmark", ids)
+
+    def test_a_backend_route_does_not_load_hallmark(self):
+        prompt = "create a new page in the Laravel router for the export job"
+        selected = select_skill_stack(prompt, ROOT, limit=3)["selected"]
+        self.assertNotIn("hallmark", [row["skill_id"] for row in selected])
+        self.assertIsNone(design_reminder(prompt))
 
     def test_the_two_awwwards_build_loops_never_load_together(self):
         ids = [row["skill_id"] for row in select_skill_stack(

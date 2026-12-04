@@ -126,7 +126,7 @@ class ChoiceFlagTests(CliCase):
                          {"claude": False, "agents": True})
         self.assertEqual({k for k in second.kwargs if k in ("claude", "agents", "harness")}, set())
 
-    def test_an_update_with_a_flag_uses_the_saved_profile_vault_and_checkout(self):
+    def test_an_update_with_a_flag_uses_the_saved_profile_and_checkout(self):
         user_config_dir(self.home).mkdir(parents=True)
         (user_config_dir(self.home) / "config.json").write_text(json.dumps(
             {"profile": "engineering", "obsidian_vault": "V", "installed_from": str(ROOT)}), encoding="utf-8")
@@ -135,10 +135,63 @@ class ChoiceFlagTests(CliCase):
                 contextlib.redirect_stdout(io.StringIO()):
             main(["--home", str(self.home), "update", "--no-harness"])
             self.assertEqual(install.call_args.kwargs, {"root": ROOT, "home": self.home, "profile": "engineering",
-                                                       "vault": "V", "harness": False})
+                                                       "harness": False})
             plain.assert_not_called()
             main(["--home", str(self.home), "update"])
             plain.assert_called_once()
+
+
+class VaultInstallTests(CliCase):
+    def test_first_install_with_a_vault_defaults_to_projects_and_obsidian(self):
+        vault = self.home / "vault"
+        vault.mkdir()
+        self.assertEqual(self.run_cli("install", "--profile", "core", "--vault", str(vault))[0], 0)
+        self.assertEqual(self.config()["vault_folder"], "Projects")
+        self.assertEqual(self.config()["memory_storage"], "obsidian")
+
+    def test_install_and_update_with_a_saved_vault_upgrade_the_defaults(self):
+        config_dir = user_config_dir(self.home)
+        config_dir.mkdir()
+        vault = self.home / "vault"
+        vault.mkdir()
+        (config_dir / "config.json").write_text(json.dumps({"obsidian_vault": str(vault)}), encoding="utf-8")
+        self.assertEqual(self.run_cli("install", "--profile", "core")[0], 0)
+        self.assertEqual(self.config()["memory_storage"], "obsidian")
+        self.assertEqual(self.run_cli("update")[0], 0)
+        self.assertEqual(self.config()["memory_storage"], "obsidian")
+        self.assertEqual(self.config()["vault_folder"], "Projects")
+        self.assertEqual(self.run_cli("install", "--vault", str(vault))[0], 0)
+        self.assertEqual(self.config()["memory_storage"], "obsidian")
+
+    def test_first_install_with_a_legacy_vault_folder_archives_it(self):
+        vault = self.home / "vault"
+        (vault / "BosskuAI").mkdir(parents=True)
+        self.assertEqual(self.run_cli("install", "--vault", str(vault))[0], 0)
+        self.assertEqual(self.config()["vault_folder"], "Projects")
+        self.assertFalse((vault / "BosskuAI").exists())
+        self.assertEqual(self.config()["memory_storage"], "obsidian")
+
+    def test_explicit_repo_storage_is_honoured_and_a_plain_reinstall_migrates(self):
+        (self.home / "vault").mkdir()
+        args = ("--vault", str(self.home / "vault"), "--memory-storage", "repo", "--vault-folder", "Team Projects")
+        self.assertEqual(self.run_cli("install", "--profile", "core", *args)[0], 0)
+        self.assertEqual(self.config()["memory_storage"], "repo")
+        self.assertEqual(self.run_cli("install")[0], 0)
+        self.assertEqual(self.config()["vault_folder"], "Team Projects")
+        self.assertEqual(self.config()["memory_storage"], "obsidian")
+        self.assertEqual(self.run_cli("install", "--vault-folder", "Projects")[0], 0)
+        self.assertEqual(self.config()["vault_folder"], "Projects")
+
+    def test_install_without_a_vault_keeps_the_repo_storage_default(self):
+        self.assertEqual(self.run_cli("install", "--profile", "core")[0], 0)
+        self.assertNotIn("vault_folder", self.config())
+        self.assertNotIn("memory_storage", self.config())
+
+    def test_invalid_vault_folder_flag_fails_before_installing(self):
+        with contextlib.redirect_stderr(io.StringIO()) as error:
+            self.assertEqual(self.run_cli("install", "--vault-folder", "../Projects")[0], 2)
+        self.assertIn("vault_folder must be", error.getvalue())
+        self.assertFalse(any(self.home.iterdir()))
 
 
 class ProfileTests(CliCase):

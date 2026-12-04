@@ -231,7 +231,7 @@ class InitTests(unittest.TestCase):
             self.assertIn("Anti-Slop", text)
             self.assertIn("insufficient", text)
             self.assertIn("verify", text)
-            self.assertTrue((project / ".bossku" / "memory" / "project.md").is_file())
+            self.assertTrue((project / ".bossku" / "memory" / "README.md").is_file())
             metadata = json.loads((project / ".bossku" / "project.json").read_text(encoding="utf-8"))
             self.assertEqual(metadata["bossku_version"], bossku.__version__)
             claude = (project / "CLAUDE.md").read_text(encoding="utf-8")
@@ -368,6 +368,24 @@ class HooksTests(unittest.TestCase):
             dumped = json.dumps(data["hooks"]["Stop"])
             self.assertIn("echo unrelated", dumped)
             self.assertNotIn(HOOK_MARKER, dumped)
+
+    def test_codex_session_end_timeout_stays_inside_codex_clamp(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            (home / ".codex").mkdir(parents=True)
+            install_hooks(home=home, tools=("codex",))
+            path = home / ".codex" / "hooks.json"
+            data = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(data["hooks"]["SessionEnd"][0]["hooks"][0]["timeout"], 3)
+            self.assertEqual(data["hooks"]["Stop"][0]["hooks"][0]["timeout"], 20)
+            # an older install wrote 20 s; the next install lowers it and leaves the user's own hook alone
+            data["hooks"]["SessionEnd"][0]["hooks"][0]["timeout"] = 20
+            data["hooks"]["SessionEnd"].append({"hooks": [{"type": "command", "command": "echo mine", "timeout": 30}]})
+            path.write_text(json.dumps(data), encoding="utf-8")
+            install_hooks(home=home, tools=("codex",))
+            data = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(data["hooks"]["SessionEnd"][0]["hooks"][0]["timeout"], 3)
+            self.assertEqual(data["hooks"]["SessionEnd"][1]["hooks"][0]["timeout"], 30)
 
     def test_install_all_four_tools(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -604,7 +622,7 @@ class ValidateTests(unittest.TestCase):
 
     def test_package_version_matches_manifests(self):
         version = package_version(ROOT)
-        self.assertEqual(version, "2.15.1")
+        self.assertEqual(version, "2.16.0")
         self.assertEqual(bossku.__version__, version)
         errors = validate_plugin_manifests(ROOT)
         self.assertEqual(errors, [], msg="\n".join(errors))

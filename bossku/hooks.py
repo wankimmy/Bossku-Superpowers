@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from bossku.memory import sync_project
-from bossku.paths import user_config_dir
+from bossku.paths import atomic_write_bytes, user_config_dir
 
 HOOK_MARKER = "sync-hook"
 ALL_TOOLS = ("claude_code", "cursor", "codex", "opencode")
@@ -38,7 +38,10 @@ CODEX_EVENTS = ("Stop", "SessionEnd")
 CODEX_HINT_EVENT = "UserPromptSubmit"
 CODEX_HINT_TIMEOUT = 10
 CURSOR_OWNED = tuple((event, HOOK_MARKER) for event in CURSOR_EVENTS)
-CODEX_OWNED = (*((event, HOOK_MARKER) for event in CODEX_EVENTS), (CODEX_HINT_EVENT, HINT_MARKER))
+CODEX_OWNED = (
+    *((event, HOOK_MARKER) for event in CODEX_EVENTS),
+    (CODEX_HINT_EVENT, HINT_MARKER), (BRIEF_EVENT, BRIEF_MARKER),
+)
 
 # The Node harness in hooks/hooks.json, wired into ~/.claude/settings.json: (event, matcher, script, timeout).
 # tests/test_harness_extra.py fails when this drifts from hooks.json.
@@ -270,14 +273,19 @@ def _claude_cmd(subcommand: str) -> str:
     return f'"{Path(sys.executable).as_posix()}" -m bossku {subcommand}'
 
 
-def _codex_hint_cmd() -> str:
-    """`skill-hint --host codex` with a forward-slash path, quoted only when it has a space. Codex may run the
-    command in cmd, PowerShell or bash (not verified); an unquoted path works in all three, a quoted one not in PowerShell."""
+def _codex_cmd(*args: str) -> str:
+    """Use the installed launcher, with the Python module as a fallback."""
     exe = shutil.which("bossku")
     argv = [Path(exe).as_posix()] if exe else [Path(sys.executable).as_posix(), "-m", "bossku"]
-    if " " in argv[0]:
-        argv[0] = f'"{argv[0]}"'
-    return " ".join([*argv, "skill-hint", "--host", "codex"])
+    if re.search(r"[^\w./:-]", argv[0]):
+        if os.name == "nt":
+            quoted = argv[0].replace("'", "''")
+            argv[0] = f"& '{quoted}'"
+        else:
+            import shlex
+
+            argv[0] = shlex.quote(argv[0])
+    return " ".join([*argv, *args])
 
 
 def apply_marked_hook(hooks: dict, event: str, marker: str, command: str, timeout: int = 10) -> bool:
@@ -377,7 +385,44 @@ def _harness_problem(root: Path) -> dict | None:
     return None
 
 
-def _apply_harness(data: dict, hooks: dict, root: Path) -> bool:
+_DENY_MARKER = "BOSSKU_INSTALLED_DENY_RULES"  # migrate settings from the first ownership-aware installer
+
+
+def _deny_ownership(home: Path, data: dict, hooks: dict) -> tuple[Path, set[str], bool]:
+    path = user_config_dir(home) / "claude-deny-rules.json"
+    # If settings were replaced, an old state file cannot claim their rules.
+    if not _has_harness_gate(hooks):
+        path.unlink(missing_ok=True)
+    try:
+        record = _read_json(path)
+    except (ValueError, UnicodeError):
+        record = {}
+    saved = record.get("rules", []) if isinstance(record, dict) else []
+    owned = {r for r in DENY_RULES if isinstance(saved, list) and r in saved}
+    env = data.get("env")
+    if not isinstance(env, dict) or _DENY_MARKER not in env:
+        return path, owned, False
+    try:
+        legacy = json.loads(env.pop(_DENY_MARKER))
+        if isinstance(legacy, list):
+            owned.update(r for r in DENY_RULES if r in legacy)
+    except (ValueError, TypeError):
+        pass  # ambiguous rules stay in settings
+    if not env:
+        del data["env"]
+    # Record the proven legacy ownership before settings lose their marker.
+    _save_deny_ownership(path, owned)
+    return path, owned, True
+
+
+def _save_deny_ownership(path: Path, owned: set[str]) -> None:
+    if owned:
+        _write_json_atomic(path, {"rules": sorted(owned)})
+    else:
+        path.unlink(missing_ok=True)
+
+
+def _apply_harness(data: dict, hooks: dict, root: Path, owned: set[str]) -> bool:
     """Add the harness commands and the deny rules to a settings dict in memory, next to whatever is there.
     Returns True when something changed."""
     changed = False
@@ -394,13 +439,13 @@ def _apply_harness(data: dict, hooks: dict, root: Path) -> bool:
     deny = perms.get("deny")
     deny = perms["deny"] = deny if isinstance(deny, list) else []
     missing = [rule for rule in DENY_RULES if rule not in deny]
+    owned.update(missing)
     deny.extend(missing)
     return changed or bool(missing)
 
 
-def _strip_harness(data: dict, hooks: dict) -> bool:
-    """Take the harness commands and the deny rules out of a settings dict in memory; the user's own stay.
-    ponytail: a deny rule the user wrote word for word like ours cannot be told apart, so it goes too."""
+def _strip_harness(data: dict, hooks: dict, owned: set[str]) -> bool:
+    """Remove harness commands and only the deny entries recorded at install."""
     changed = False
     for event in list(hooks):
         entries = hooks[event]
@@ -414,9 +459,11 @@ def _strip_harness(data: dict, hooks: dict) -> bool:
             del hooks[event]
     perms = data.get("permissions")
     deny = perms.get("deny") if isinstance(perms, dict) else None
-    if isinstance(deny, list) and any(rule in deny for rule in DENY_RULES):
+    if isinstance(deny, list) and any(rule in deny for rule in owned):
         changed = True
-        perms["deny"] = [rule for rule in deny if rule not in DENY_RULES]
+        for rule in owned:
+            if rule in deny:
+                deny.remove(rule)
         if not perms["deny"]:
             del perms["deny"]
         if not perms:
@@ -559,7 +606,7 @@ def enable_codex_hooks_feature(home: Path) -> dict:
         return {"status": "skipped_not_found", "path": str(base / "config.toml"), "changed": False}
     path = base / "config.toml"
     if not path.is_file():
-        path.write_text("[features]\nhooks = true\n", encoding="utf-8")
+        atomic_write_bytes(path, b"[features]\nhooks = true\n")
         return {"status": "installed", "path": str(path), "changed": True}
 
     raw = path.read_bytes()   # bytes keep CRLF as it was
@@ -572,7 +619,7 @@ def enable_codex_hooks_feature(home: Path) -> dict:
         result["warning"] = "config.toml is not valid TOML or cannot be edited safely: set [features] hooks = true by hand"
     if status == "installed":
         _backup(path)
-        path.write_bytes(bom + updated.encode("utf-8"))
+        atomic_write_bytes(path, bom + updated.encode("utf-8"))
     return result
 
 
@@ -639,6 +686,7 @@ def _install_claude(
     if not isinstance(hooks, dict):
         hooks = {}
         data["hooks"] = hooks
+    state, owned, migrated = _deny_ownership(home, data, hooks)
     folded = _fold_copies(hooks, CLAUDE_OWNED)
     command = _claude_sync_cmd()
     entry = {"hooks": [{"type": "command", "command": command}]}
@@ -650,7 +698,7 @@ def _install_claude(
     added = [ev for ev in CLAUDE_EVENTS if _ensure_event(hooks, ev, json.loads(json.dumps(entry)))]
     if apply_marked_hook(hooks, HINT_EVENT, HINT_MARKER, _claude_cmd("skill-hint")):
         added.append("skill-hint")
-    stripped = _strip_harness(data, hooks) if harness_off else False
+    stripped = _strip_harness(data, hooks, owned) if harness_off else False
     blocked = _harness_problem(harness_root) if harness_root is not None else None
     wire_harness = harness_root is not None and blocked is None
     dropped_gate = False
@@ -665,7 +713,7 @@ def _install_claude(
         added.append("learn-gate")
     harness = None
     if wire_harness:
-        wired = _apply_harness(data, hooks, harness_root) or dropped_gate
+        wired = _apply_harness(data, hooks, harness_root, owned) or dropped_gate
         harness = {"status": "installed" if wired else "already_installed", "path": str(path),
                    "events": [event for event, *_ in HARNESS_EVENTS], "deny_rules": len(DENY_RULES)}
         if dropped_gate:
@@ -675,9 +723,11 @@ def _install_claude(
     elif stripped:
         harness = {"status": "removed", "path": str(path)}
     events = [*CLAUDE_EVENTS, HINT_EVENT, BRIEF_EVENT]
-    if added or folded or stripped or (wire_harness and harness["status"] == "installed") or (dropped_gate and not wire_harness):
+    if migrated or added or folded or stripped or (wire_harness and harness["status"] == "installed") or (dropped_gate and not wire_harness):
         _backup(path)
-        _write_json(path, data)
+        _write_json_atomic(path, data)
+        # Claim new rules only after settings were successfully updated.
+        _save_deny_ownership(state, set() if harness_off else owned)
     result = {"status": "installed" if added else "already_installed", "path": str(path), "events": events}
     if added:
         result["added"] = added
@@ -713,6 +763,27 @@ def install_cursor_hook(home: Path) -> dict:
     return result
 
 
+CODEX_SESSION_END_TIMEOUT = 3   # Codex clamps a SessionEnd hook to 3 s and warns on every run when asked for more
+
+
+def _codex_timeout(event: str) -> int:
+    return CODEX_SESSION_END_TIMEOUT if event == "SessionEnd" else 20
+
+
+def _clamp_timeout(node, pattern: re.Pattern, limit: int) -> bool:
+    """Lower the timeout of each hook bossku owns inside `node` to `limit`, in place. True on a change."""
+    if isinstance(node, list):
+        return any([_clamp_timeout(v, pattern, limit) for v in node])
+    if not isinstance(node, dict):
+        return False
+    changed = any([_clamp_timeout(v, pattern, limit) for v in node.values()])
+    command, timeout = node.get("command"), node.get("timeout")
+    if isinstance(command, str) and pattern.search(command) and isinstance(timeout, (int, float)) and timeout > limit:
+        node["timeout"] = limit
+        return True
+    return changed
+
+
 def install_codex_hook(home: Path) -> dict:
     base = home / ".codex"
     if not base.is_dir():
@@ -726,17 +797,20 @@ def install_codex_hook(home: Path) -> dict:
 
     wrapper = ensure_codex_wrapper(home)
     command = codex_wrapper_command(wrapper)
-    entry = {"hooks": [{"type": "command", "command": command, "timeout": 20}]}
-    added = [ev for ev in CODEX_EVENTS if _ensure_event(hooks, ev, json.loads(json.dumps(entry)))]
+    added = [ev for ev in CODEX_EVENTS if _ensure_event(
+        hooks, ev, {"hooks": [{"type": "command", "command": command, "timeout": _codex_timeout(ev)}]})]
     # An older install may name a Python that has no bossku. Codex asks the user to approve a changed command again.
     owned = _owner_pattern(HOOK_MARKER)
     added += [ev for ev in CODEX_EVENTS if _repoint(hooks[ev], owned, command)]
+    added += [ev for ev in CODEX_EVENTS if _clamp_timeout(hooks[ev], owned, _codex_timeout(ev))]
     folded = _fold_copies(hooks, CODEX_OWNED)   # after the repoint: an old entry it rewrote can now be an exact copy
-    if apply_marked_hook(hooks, CODEX_HINT_EVENT, HINT_MARKER, _codex_hint_cmd(), CODEX_HINT_TIMEOUT):
+    if apply_marked_hook(hooks, CODEX_HINT_EVENT, HINT_MARKER, _codex_cmd("skill-hint", "--host", "codex"), CODEX_HINT_TIMEOUT):
         added.append("skill-hint")
+    if apply_marked_hook(hooks, BRIEF_EVENT, BRIEF_MARKER, _codex_cmd("session-brief")):
+        added.append("session-brief")
     feature = enable_codex_hooks_feature(home)
     blocked = feature["status"] if feature.get("warning") else None   # the user's hooks = false, or a config we cannot edit
-    events = [*CODEX_EVENTS, CODEX_HINT_EVENT]
+    events = [*CODEX_EVENTS, CODEX_HINT_EVENT, BRIEF_EVENT]
 
     if added or folded:
         _backup(path)
@@ -1075,20 +1149,23 @@ def _uninstall_claude(home: Path) -> tuple[dict, dict]:
     so one backup holds the state from before this run."""
     path = home / ".claude" / "settings.json"
     if not path.is_file():
+        (user_config_dir(home) / "claude-deny-rules.json").unlink(missing_ok=True)
         gone = {"status": "skipped_not_found", "path": str(path)}
         return gone, dict(gone)
     data = _read_json(path)
     hooks = data.get("hooks", {})
     hooks = hooks if isinstance(hooks, dict) else {}
+    state, owned, migrated = _deny_ownership(home, data, hooks)
     changed = _strip_events(hooks, (HINT_EVENT,), HINT_MARKER)
     changed |= _strip_events(hooks, (GATE_EVENT,), GATE_MARKER)
     changed |= _strip_events(hooks, (BRIEF_EVENT,), BRIEF_MARKER)
     changed |= _strip_events(hooks, (LEARN_EVENT,), LEARN_MARKER)
     changed |= _strip_events(hooks, CLAUDE_EVENTS)
-    harness_changed = _strip_harness(data, hooks)
-    if changed or harness_changed:
+    harness_changed = _strip_harness(data, hooks, owned)
+    if migrated or changed or harness_changed:
         _backup(path)
-        _write_json(path, data)
+        _write_json_atomic(path, data)
+    state.unlink(missing_ok=True)
     return ({"status": "removed" if changed else "not_installed", "path": str(path)},
             {"status": "removed" if harness_changed else "not_installed", "path": str(path)})
 
@@ -1114,8 +1191,9 @@ def uninstall_codex_hook(home: Path) -> dict:
         data = _read_json(path)
         hooks = data.get("hooks", {})
         stripped = isinstance(hooks, dict) and _strip_events(hooks, CODEX_EVENTS)
-        if isinstance(hooks, dict) and _strip_events(hooks, (CODEX_HINT_EVENT,), HINT_MARKER):   # only the skill-hint entries
-            stripped = True
+        if isinstance(hooks, dict):
+            for event, marker in ((CODEX_HINT_EVENT, HINT_MARKER), (BRIEF_EVENT, BRIEF_MARKER)):
+                stripped = _strip_events(hooks, (event,), marker) or stripped
         if stripped:
             _backup(path)
             data["hooks"] = hooks

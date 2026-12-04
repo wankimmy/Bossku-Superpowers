@@ -420,6 +420,23 @@ CURATED_TRIGGERS: dict[str, list[str]] = {
     ],
     "bosskuai-design-systems": ["design system", "design tokens", "component library", "DESIGN.md"],
     "bosskuai-taste": ["looks ai generated", "make it not look generic", "design direction", "anti-slop"],
+    "hallmark": [
+        "greenfield page", "greenfield ui", "new screen design", "design a new screen", "build a new screen",
+        "new mobile screen",
+    ],
+    "unslop": [
+        "unslop this dashboard", "unslop this screen", "redesign existing ui", "redesign an existing screen",
+        "redesign an existing dashboard", "polish existing ui",
+        "polish this screen", "polish this dashboard", "polish this checkout screen",
+        "ai-made ui", "ai-looking ui", "ai-generated ui",
+    ],
+    "astryx": ["astryx components", "astryx design system", "astryxdesign", "new react web app", "no ui library"],
+    "21st-ui": ["21st.dev", "21st.dev pricing component", "21st.dev catalog", "21st component catalog", "21st mcp"],
+    "hairline-create": [
+        "new hairline figure", "empty state illustration", "onboarding illustration", "explainer illustration",
+        "hairline explainer",
+    ],
+    "hairline-adopt": ["adopt svg into hairline", "svg into a hairline figure", "convert svg to hairline"],
     "bosskuai-3d-web-development": ["three.js", "react three fiber", "webgl", "3d scene", "shader"],
     "bosskuai-lenis-smooth-scroll": ["lenis", "smooth scroll", "scroll sync"],
     "bosskuai-hyperframes": ["hyperframes", "hyperframes composition", "hyperframes render", "html to mp4"],
@@ -479,6 +496,8 @@ CURATED_TRIGGERS: dict[str, list[str]] = {
         "cite the source", "cite sources", "only use the provided documents",
         "only from these documents", "verify every claim", "is this accurate",
         "quote the source", "ground the answer", "fact check",
+        "contract", "policy", "spec review", "review this spec", "prd review", "review this prd",
+        "long document", "citations", "add citations", "provide citations", "include citations",
     ],
     "antislop": [
         "anti slop", "antislop", "remove ai slop", "generic ai output", "delivery gate",
@@ -803,6 +822,12 @@ for _sid, _more in {
 # High-confidence task boundaries. These live in the generated index so agents can
 # avoid a superficially related skill without adding text to every loaded prompt.
 CURATED_EXCLUSIONS: dict[str, list[str]] = {
+    # Clear showcase requests keep the house direction even when they mention greenfield UI.
+    "hallmark": [
+        "landing page", "landing site", "portfolio website", "portfolio site", "agency website", "agency site",
+        "marketing website", "marketing site", "studio website", "studio site", "brand website", "brand site",
+        "launch website", "launch site", "campaign website", "campaign site", "awwwards",
+    ],
     # Migrating away from Cypress is a Playwright task, not a Cypress one.
     "bosskuai-cypress": ["to playwright"],
     "ci-triage": [
@@ -889,8 +914,82 @@ for _sid, _more in {"bosskuai-dashboard-builder": ["erp", "crm", "hrms", "saas d
     CURATED_EXCLUSIONS.setdefault(_sid, []).extend(_more)
 CURATED_TRIGGERS.setdefault("bosskuai-ui-ux-design-to-code", []).extend(["erp", "crm", "hrms", "saas"])
 
+# Lead with the task's domain. Keep specialist workflow cues distinct from the
+# vocabulary that happens to appear in their descriptions.
+for _sid, _more in {
+    "bosskuai-ui-ux-design-to-code": [
+        "redesign a mobile screen", "mobile screen redesign", "redesign a mobile app screen",
+        "redesign mobile app", "redesign the mobile screen", "redesign this mobile screen",
+    ],
+    "hallmark": ["build a mobile screen", "design a mobile screen"],
+    "bosskuai-product-strategy": [
+        "plan a new saas", "plan a new product", "plan a new mvp", "plan the mvp", "plan an mvp",
+        "plan a product", "plan a saas", "plan a new b2b saas",
+    ],
+    "bosskuai-saas-billing-ops": ["subscription billing", "saas billing", "subscription invoices"],
+    "bosskuai-rigorous-code-review": [
+        "review a pr", "review a diff", "review a pull request", "review this diff", "review the diff",
+        "review the pull request", "review this pull request", "review an open pr",
+    ],
+    "pr-review-triage": ["babysit open prs", "open prs", "merge readiness", "babysit this pr"],
+    "dev-orchestrator": [
+        "orchestrate", "codex and claude workers", "codex and claude", "orca workers",
+        "fan out workers", "fan out agents", "fan out the implementation",
+    ],
+    "bosskuai-laravel-development": [
+        "build a laravel", "implement a laravel", "build and test a laravel feature",
+    ],
+    "bosskuai-laravel-tdd": ["laravel feature test", "laravel feature tests"],
+    "ci-triage": [
+        "github action failing", "ci broken", "ci pipeline broken", "fix ci", "fix github actions",
+        "github actions failing, fix", "github action failing, fix", "ci is red, fix", "ci pipeline is failing, fix",
+    ],
+    "bosskuai-docker": ["run the tests in docker", "tests in docker", "test in docker", "run tests via docker"],
+    "21st-ui": [
+        "pricing component", "hero component", "navbar component", "testimonial component",
+        "add a pricing component", "add a hero component", "add a navbar component", "add a testimonial component",
+    ],
+    "imagegen-frontend-mobile": [
+        "mobile screen mockup", "image mockup of a mobile screen", "mobile screen concept",
+        "mobile screen as an image mockup",
+    ],
+    "imagegen-frontend-web": ["web mockup image", "website mockup image", "website concept image"],
+    "bosskuai-learn": ["consolidate learned skills", "learn from this session", "turn this lesson into a skill"],
+    "bosskuai-taste": ["awwwards portfolio", "build an awwwards portfolio"],
+    "bosskuai-subagent-delegation": ["split independent work across subagents", "split work across subagents"],
+}.items():
+    CURATED_TRIGGERS.setdefault(_sid, []).extend(_more)
+
+for _sid, _more in {
+    "bosskuai-saas-billing-ops": ["plan a new saas", "plan a new product", "plan a new mvp"],
+    "imagegen-frontend-mobile": ["build a mobile screen", "build a new mobile screen"],
+    "pr-review-triage": [
+        "review a pr", "review a diff", "review a pull request", "review this diff", "review the diff",
+        "review the pull request", "review this pull request", "review an open pr",
+    ],
+    "using-git-worktrees": ["git pull"],
+    "bosskuai-laravel-development": ["feature test", "feature tests"],
+    "bosskuai-claude-devfleet": ["codex and claude", "orca workers", "fan out"],
+    "bosskuai-subagent-delegation": ["codex and claude", "orca workers", "fan out"],
+    "dispatching-parallel-agents": ["api requests in parallel"],
+    "build-awwwards-quality-sites": ["docker compose", "tests in docker"],
+    "21st-ui": ["native mobile", "react native", "swiftui", "jetpack compose"],
+    "site-architecture": ["pricing component", "hero component", "navbar component", "testimonial component"],
+}.items():
+    CURATED_EXCLUSIONS.setdefault(_sid, []).extend(_more)
+
+# Keep next-phase guidance visible when the request only has evidence for one
+# skill. The selector still requires independent evidence to load another skill.
+CURATED_DESCRIPTIONS = {
+    "bosskuai-ui-ux-design-to-code": "Use for product UI and mobile screen design. Pair with unslop when redesigning existing UI.",
+    "bosskuai-rigorous-code-review": "Use for skeptical review of a diff or PR. Pair with bosskuai-pr-check for PR status and merge checks.",
+    "bosskuai-laravel-development": "Use for Laravel implementation. Pair with bosskuai-laravel-tdd when writing feature tests.",
+    "bosskuai-docker": "Use for Docker images, Compose and container workflows. Pair with verification-before-completion when running tests.",
+}
+
 # Explicit role assignments; the rest fall back to keyword heuristics.
 CURATED_ROLES: dict[str, str] = {
+    "dev-orchestrator": "planner",
     "bosskuai-planning-execution": "planner",
     "bosskuai-software-architecture": "planner",
     "bosskuai-product-strategy": "planner",
@@ -1007,6 +1106,8 @@ _LOCAL_TASK_PHRASES = {
     "tak jalan": "not working", "tak berfungsi": "not working", "tak boleh": "cannot",
     "jangan guna": "do not use", "jangan pakai": "do not use",
     "laman web": "website", "senang guna": "easy to use", "lepas tu": "then",
+    "ci merah": "ci is red", "ci pipeline merah": "ci pipeline is failing",
+    "github action merah": "github action failing", "github actions merah": "github actions failing",
 }
 _LOCAL_WORD = re.compile(r"(?<![\w./$:-])(" + "|".join(_LOCAL_TASK_WORDS) + r")(?![\w./:-])")
 
@@ -1175,7 +1276,7 @@ def _query_terms(root: Path | None = None) -> dict[str, str]:
 def skills_fingerprint(root: Path | None = None) -> str:
     """Hash all inputs that affect routing, including headings and policy tables."""
     h = hashlib.sha256()
-    policy = {"version": INDEX_VERSION, "triggers": CURATED_TRIGGERS,
+    policy = {"version": INDEX_VERSION, "descriptions": CURATED_DESCRIPTIONS, "triggers": CURATED_TRIGGERS,
               "exclusions": CURATED_EXCLUSIONS, "roles": CURATED_ROLES,
               "aliases": load_aliases(root), "vendored": load_vendored(root),
               "library_only": sorted(load_library_only(root))}
@@ -1259,7 +1360,7 @@ def build_index(root: Path | None = None) -> dict:
         entries[sid] = {
             "path": f"{path.parent.parent.name}/{sid}/SKILL.md",
             "name": meta.name,
-            "description": description,
+            "description": CURATED_DESCRIPTIONS.get(sid, description),
             "triggers": triggers,
             "exclusions": _clean(CURATED_EXCLUSIONS.get(sid, []), 20),
             "phrases": phrases,

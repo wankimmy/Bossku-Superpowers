@@ -19,7 +19,7 @@ Use this skill when the pipeline itself is the work: its shape, speed, gates, se
 
 - The pipeline is code: reviewed, linted (`actionlint`), versioned, and tested by running it.
 - Fast on pull requests, thorough on main, exhaustive nightly. A PR check over ~10 minutes gets ignored.
-- Build once, promote the same artifact through environments; never rebuild for production.
+- For VPS deploys, test in Docker and build the tested Git revision on the server. For registry-based pipelines, build once and promote the same artifact through environments.
 - A flaky check is a broken check with a deadline, not a retry button.
 - Secrets never reach logs, forks, or PR builds from untrusted branches.
 
@@ -27,11 +27,11 @@ Use this skill when the pipeline itself is the work: its shape, speed, gates, se
 
 | Trigger | Jobs | Budget |
 |---|---|---|
-| Pull request | lint + typecheck + unit (parallel), integration with service containers, secret scan, dependency audit, build | ≤ 10 min p50 |
-| Push to main | PR jobs + image/artifact build tagged with the git SHA + push to registry + deploy staging + smoke test | ≤ 20 min |
-| Tag `v*` | changelog, GitHub release, deploy production behind an environment approval, post-deploy checks | approval-gated |
+| Pull request | lint + typecheck, unit and integration tests in Docker, secret scan, dependency audit, build | ≤ 10 min p50 |
+| Push to main | same PR checks, then automatic SSH deploy of the tested SHA to the configured VPS environment and smoke check | ≤ 20 min |
+| Tag `v*` | changelog and GitHub release, with an approval gate if the project uses tagged deploys | project-specific |
 | Nightly | full E2E matrix, load or perf smoke, dependency update PRs, cache warm | unbounded |
-| `workflow_dispatch` | manual ops: rollback to a given tag, re-run migrations, data fixes with inputs | logged |
+| `workflow_dispatch` | manual ops: rollback to a previous good SHA or digest, re-run migrations, data fixes with inputs | logged |
 
 ## GitHub Actions rules that matter
 
@@ -43,7 +43,7 @@ Use this skill when the pipeline itself is the work: its shape, speed, gates, se
 - Matrix with `fail-fast: false` while diagnosing, `true` once stable; shard slow test suites by index.
 - Monorepos: `dorny/paths-filter` or native `paths:` filters to run only affected packages; Turborepo/Nx remote cache for builds.
 - Reusable workflows (`workflow_call`) and composite actions for anything copied twice.
-- Environments (`staging`, `production`) with required reviewers, environment-scoped secrets, and deployment branch rules.
+- Environments (`staging`, `production`) with environment-scoped secrets and deployment branch rules. Add required reviewers where the release policy calls for approval.
 - Upload JUnit/Playwright reports as artifacts with short retention; annotate failures inline.
 - `pull_request_target` runs with secrets on fork code: avoid it, or never check out the PR head in it.
 - Service containers (Postgres, MySQL, Redis) with health checks and tuned settings (`fsync=off` for Postgres in CI); warm the schema once per job, not once per test file.
@@ -76,10 +76,10 @@ Use this skill when the pipeline itself is the work: its shape, speed, gates, se
 
 ## Promotion and rollback
 
-- Artifact or image built once on main, tagged with the SHA, promoted by retagging or by environment deploys of the same digest.
+- Default VPS path: pull the tested Git revision on the server and build with Compose. Registry option: build once on main, tag it with the SHA and promote the same digest.
 - Migrations run as a distinct, gated step and must be backward compatible with the running version.
 - Post-deploy smoke: health endpoint, one authenticated request, one queue job.
-- Rollback is a `workflow_dispatch` that deploys a previous tag; rehearse it.
+- Rehearse rollback to a previous Git SHA or a previously deployed image digest. If CI runs rollback, use the same concurrency group as deploy.
 
 ## Stack presets
 
@@ -107,7 +107,7 @@ gh run watch <id> --exit-status
 
 ## Guardrails
 
-- Do not rebuild for production; promote the artifact built on main.
+- Deploy the tested Git revision or the tested registry digest.
 - Do not use unpinned third-party actions or `pull_request_target` with PR-head checkout.
 - Do not add blanket retries to hide flakiness.
 - Do not deploy from a workflow without an environment gate and a rollback path.

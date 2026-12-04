@@ -22,7 +22,7 @@ from unittest import mock
 
 from bossku.cli import main
 from bossku.filelock import locked
-from bossku.memory import remember, save_user_config
+from bossku.memory import NOTE_TEMPLATES, remember, save_user_config
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -121,8 +121,7 @@ class SyncStateTests(unittest.TestCase):
         self.assertEqual(sorted(self.pending()), ["decision", "learning", "plan"])
         self.assertIn("FIRST note", (self.mem / "learnings.md").read_text(encoding="utf-8"))
         self.assertIn("SECOND note", (self.mem / "decisions.md").read_text(encoding="utf-8"))
-        self.assertEqual(sorted(p.name for p in self.mem.iterdir()),
-                         ["decisions.md", "learnings.md", "plans.md", "sync-state.json"])
+        self.assertEqual({p.name for p in self.mem.iterdir()}, set(NOTE_TEMPLATES) | {"sync-state.json"})
 
     def test_a_save_does_not_read_the_state_while_another_save_rewrites_it(self):
         self.two_saves_take_turns(emptied=True)        # was: JSONDecodeError in the second save

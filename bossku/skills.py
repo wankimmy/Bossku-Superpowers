@@ -1107,7 +1107,7 @@ def _profile_skills(profile: str, root: Path | None) -> list[str]:
 
 
 def is_managed_skill_name(name: str, root: Path | None = None) -> bool:
-    if name in {COFOUNDER_SKILL, "malaysia-localisation"} or name.startswith(MANAGED_SKILL_PREFIX):
+    if name in {COFOUNDER_SKILL, "malaysia-localisation", "dev-orchestrator"} or name.startswith(MANAGED_SKILL_PREFIX):
         return True
     # Retired ids (aliases) and dropped vendored skills were ours once, so stale copies are ours to prune.
     return (

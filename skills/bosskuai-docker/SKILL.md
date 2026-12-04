@@ -130,6 +130,33 @@ Adapt this pattern to the stack. Do not copy Node-specific `node_modules` volume
 
 Postgres 18+ images declare the data volume at `/var/lib/postgresql`; 16 and 17 use `/var/lib/postgresql/data`. Moving 16/17 to 18 needs a dump/restore or `pg_upgrade`, not a tag bump.
 
+## Run tests in Docker
+
+Use a standalone `compose.test.yml`. The `test` target in the Dockerfile
+installs locked test dependencies and copies the source. Replace the command
+with the project's test runner.
+
+```yaml
+services:
+  test:
+    build:
+      context: .
+      target: test
+    command: ["npm", "test"]
+```
+
+Add any disposable database or cache to this file and wait for its health check
+before starting the test service. Use a separate project name and test-only
+volumes. Never install test dependencies on the host.
+
+```sh
+docker compose -p app-test -f compose.test.yml run --build --rm test
+docker compose -p app-test -f compose.test.yml down -v
+```
+
+Always run teardown, including after a failing suite. In CI, use an always-run
+cleanup step so the test exit status is preserved.
+
 ## Guardrails
 
 - Do not put credentials directly in YAML, Dockerfile, shell scripts, or `.env.example`.

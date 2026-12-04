@@ -22,7 +22,7 @@ from unittest import mock
 from bossku.cli import main
 from bossku.filelock import locked
 from bossku.learn import apply_intent, show, store_dir
-from bossku.memory import remember, save_user_config
+from bossku.memory import NOTE_TEMPLATES, remember, save_user_config
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -114,14 +114,14 @@ class TwoWritersTests(unittest.TestCase):
     def test_repo_notes_keep_both_notes_and_one_title(self):
         notes_file = self.project / ".bossku" / "memory" / "learnings.md"
         self.both_notes_land(notes_file)
-        self.assertEqual(sorted(p.name for p in notes_file.parent.iterdir()), ["learnings.md", "sync-state.json"])
+        self.assertEqual({p.name for p in notes_file.parent.iterdir()}, set(NOTE_TEMPLATES) | {"sync-state.json"})
 
     def test_vault_notes_keep_both_notes_and_one_title(self):
         save_user_config({"obsidian_vault": str(self.vault), "memory_storage": "obsidian"}, self.home)
         notes_file = self.vault / "BosskuAI" / "repo" / "learnings.md"
         self.both_notes_land(notes_file)
         # Nothing but the note is left in the vault: no lock file for Obsidian or OneDrive to pick up.
-        self.assertEqual([p.name for p in notes_file.parent.iterdir()], ["learnings.md"])
+        self.assertEqual({p.name for p in notes_file.parent.iterdir()}, set(NOTE_TEMPLATES))
 
     def test_a_writer_that_never_gets_its_turn_fails_loudly_and_writes_nothing(self):
         def first():

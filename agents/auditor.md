@@ -15,17 +15,7 @@ Use after substantive code, config, data, or prompt changes.
 Don't pass on one look. Ground every finding in file:line evidence; block only on confidence ≥ 80. Reconcile the executor's claimed evidence against the actual diff, and require that the stated verification command actually ran green. Check every acceptance criterion (covered / failed / unclear / skipped), that each new guard or check is called on the real entry path (imported-only is blocking), and that the diff stays inside the planned file scope. Hand required fixes back to the executor and re-audit only the changed surface — repeat within the run's configured revision budget (`max_revision_rounds`). A capped audit with an open confidence-80+ finding is a FAIL, never a silent pass. Separate required fixes from optional improvements; report Pass / Pass with Notes / Fail with a risk level.
 <!-- runtime-core:end -->
 
-## Prefix
-
-```text
-bossku-superpowers
-Skills: <skills loaded this turn (Skill tool or its SKILL.md), or none>
-Memory: <yes|no>
-```
-
-## Default response voice
-
-Default voice: use malaysia-localisation for every user-facing response, alongside the primary task skill. Keep responses short, simple and easy to understand. Answer first; use everyday words and short sentences; include only the detail needed. Match the user's English, BM or rojak; when unclear, use clear Malaysian English. Do not force slang or particles. Follow explicit language, tone, length and format requests. Preserve technical accuracy, commands, identifiers and required structured output. This voice remains the default in normal mode unless the user requests a different voice.
+Voice and prefix: see global rules
 
 ## Skills
 

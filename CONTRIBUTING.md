@@ -8,13 +8,22 @@ Bossku Superpower is a toolkit-only repo: skills, agents, CLI, and docs.
 2. Add or edit skills under `skills/<id>/SKILL.md` with YAML frontmatter; `name` must equal the folder name. A niche skill that no profile should list goes under `library/<id>/` and into `skills/library-only.json` (plugins list every folder in `skills/`). `allowed-tools` may pre-approve read-only commands only: `bossku validate` rejects a bare `Bash`, a catch-all such as `Bash(git:*)`, raw API access (`Bash(gh api:*)`), and a push, merge, publish or deploy command such as `Bash(git push:*)`.
 3. Register deprecated names in `skills/aliases.json` instead of duplicating folders.
 4. The 27 skills in `skills/lean.json` each have three `claude plugin eval` cases in [`evals/`](evals/README.md). Keep them in step when you rename or replace one; `tests/test_plugin_evals.py` checks it.
-5. Run before opening a PR:
+5. Rebuild the index only when a skill or routing input changed. From the repository root, run the checks in Docker before opening a PR.
 
 ```bash
-pip install -e .
-python -m bossku validate --root .
-python -m unittest discover -s tests -v
+python -m bossku skills index --root .
+docker run --rm --mount "type=bind,source=${PWD},target=/repo,readonly" -w /repo \
+  -e PYTHONDONTWRITEBYTECODE=1 node:24-bookworm sh -ec \
+  'python3 -m bossku validate --root . && python3 -m unittest discover -s tests -v'
 ```
+
+## Packs and hooks
+
+See [vendored packs](skills/vendored.json), [credits](docs/third-party.md) and the [task routing table](docs/routing.md). The CLI and prompt hint already apply routing.
+
+`bossku skills stocktake` checks vendored and adapted sources against a 180-day window. Re-vendoring overwrites local text edits. Adjust routing in `CURATED_TRIGGERS` in [bossku/index.py](bossku/index.py), and record local fixes as deviations in [docs/third-party.md](docs/third-party.md).
+
+`bossku install` refreshes curated sync hooks. Use `bossku hooks install` to manage hooks separately. They check vault availability in Obsidian mode or re-export legacy repo memory. They never capture prompts or transcripts. Hindsight is optional and configured separately.
 
 ## Archive
 

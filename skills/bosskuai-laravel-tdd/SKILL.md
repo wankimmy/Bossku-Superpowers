@@ -38,6 +38,18 @@ public function test_a_product_can_be_created(): void
 
 Before Refactor is done, walk the who, when and record-state scenarios in the shared bar, section 3; each one that can reach the change is tested or named untested.
 
+## Run tests in Docker
+
+Use a dedicated Compose test project with a disposable database and a test
+image that installs Composer dependencies from `composer.lock`. Never install
+PHP, Composer, PHPUnit, Pest or other test dependencies on the host for the run.
+With a configured `test` service whose default command is `php artisan test`,
+run `docker compose -p app-test -f compose.test.yml run --build --rm test`.
+Pass `php artisan test --filter <test>` after the service name when narrowing
+the run. Use the same project and file for
+`docker compose -p app-test -f compose.test.yml down -v` after testing, including
+after a failure.
+
 ## Where the patterns are
 
 [`reference.md`](reference.md) holds the code for each step: PHPUnit and base TestCase setup, model factories, model, feature/HTTP, JSON API and Sanctum tests, fakes (HTTP, mail, notification, queue, storage, event), Artisan command and authorization tests, Pest, and coverage. Open the section the current test needs.

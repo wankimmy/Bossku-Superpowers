@@ -15,6 +15,22 @@ Red, green, refactor, one behaviour at a time. Do not write all the tests first 
 
 A test describes behaviour, not implementation: it should survive an internal refactor. If it passes before you wrote any code, it tests nothing yet; fix the test. Examples and mocking rules: `tests.md`, `mocking.md`. The long version: `reference.md`. The shared quality bar: `../../references/checklists/engineering-quality-bar.md`.
 
+## Run tests in Docker
+
+Run RED, GREEN and the final suite in Docker. Use the project's Compose test
+service (for example, `docker compose -p app-test -f compose.test.yml run --build --rm test`)
+or a disposable test container. When bind-mounting the checkout, keep each
+image-installed dependency directory in its own anonymous volume, for example
+`docker run --rm -v "$PWD:/app" -v /app/node_modules -w /app <test-image> <test-command>`
+for Node. Use `-v /app/vendor` for Composer dependencies, or install dependencies
+outside `/app` in the image and configure the runner to find them. On Linux,
+when tests write to the checkout, add `--user "$(id -u):$(id -g)"` and make the
+container's dependencies and caches accessible to that user.
+
+Never install test dependencies on the host. After Compose tests, run
+`docker compose -p app-test -f compose.test.yml down -v` even on failure.
+Use a dedicated test project with disposable volumes.
+
 ## Extra gates
 
 - **Detect the runner first.** The package manager is not the test runner: a project can install with Bun yet run Jest or Vitest through its `test` script, while `bun test` is Bun's native runner. Read `scripts.test` and the test imports, and use the command the project expects.

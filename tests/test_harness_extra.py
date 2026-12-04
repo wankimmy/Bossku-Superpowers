@@ -255,6 +255,35 @@ class HarnessSettingsTests(unittest.TestCase):
             self.assertEqual(permissions["deny"].count(DENY_RULES[0]), 1)
             self.assertEqual(permissions["allow"], ["Bash(ls:*)"])
 
+    def test_removal_preserves_matching_user_rules_and_ambiguous_legacy_rules(self):
+        for opt_out in (False, True):
+            for original in ([DENY_RULES[0]], list(DENY_RULES)):
+                with self.subTest(opt_out=opt_out, original=original), tempfile.TemporaryDirectory() as tmp:
+                    home = self._home(tmp, {"permissions": {"deny": original}, "env": {"MY_VAR": "1"}})
+                    for _ in range(2):
+                        install_hooks(home=home, tools=("claude_code",), root=ROOT)
+                    if opt_out:
+                        install_hooks(home=home, tools=("claude_code",), root=ROOT, harness=False)
+                    else:
+                        uninstall_hooks(home=home, tools=("claude_code",))
+                    data = read_settings(home)
+                    self.assertEqual(data["permissions"]["deny"], original)
+                    self.assertEqual(data["env"], {"MY_VAR": "1"})
+
+    def test_env_ownership_moves_to_bossku_state_until_uninstall(self):
+        marker = "BOSSKU_INSTALLED_DENY_RULES"
+        with tempfile.TemporaryDirectory() as tmp:
+            home = self._home(tmp, {"permissions": {"deny": list(DENY_RULES)},
+                                    "env": {marker: json.dumps(DENY_RULES[1:]), "MINE": "1"}})
+            state = user_config_dir(home) / "claude-deny-rules.json"
+            for _ in range(2):
+                install_hooks(home=home, tools=("claude_code",), root=ROOT)
+                self.assertEqual(read_settings(home)["env"], {"MINE": "1"})
+                self.assertEqual(json.loads(state.read_text())["rules"], sorted(DENY_RULES[1:]))
+            uninstall_hooks(home=home, tools=("claude_code",))
+            self.assertEqual(read_settings(home)["permissions"]["deny"], [DENY_RULES[0]])
+            self.assertFalse(state.exists())
+
     def test_uninstall_keeps_the_users_hooks_and_leaves_no_empty_permissions(self):
         with tempfile.TemporaryDirectory() as tmp:
             mine = {"matcher": "Bash", "hooks": [{"type": "command", "command": "echo my-guard"}]}

@@ -19,6 +19,15 @@ If the right level for a behaviour is genuinely unclear and nobody can answer, w
 
 The full risk-allocation reasoning and the output template: `reference.md`. The shared quality bar: `../../references/checklists/engineering-quality-bar.md`.
 
+## Playwright browser tests
+
+Run suites in Docker with Microsoft Edge Stable preinstalled in the test image.
+Keep Playwright and its test dependencies in the image. In
+`playwright.config.ts` or `playwright.config.js`, set
+`use: { channel: 'msedge' }`. Apply the channel to each Edge project if the
+config has several projects. A runner with no Edge fails the browser prerequisite.
+Report it and rerun with Edge available.
+
 ## Regression coverage for AI-assisted changes
 
 When the same model wrote and reviewed a change, it carries its blind spots into both steps, so mechanical tests must come first.

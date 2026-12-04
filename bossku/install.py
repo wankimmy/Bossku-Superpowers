@@ -1,20 +1,27 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from pathlib import Path
 
 from bossku.index import index_path, skill_index_signature
 from bossku.paths import (
+    MARKER_END,
     agents_skills_dir,
+    atomic_write_bytes,
     claude_skills_dir,
     library_dir,
     repo_root,
     routing_index_copy,
     routing_signature_path,
     user_config_dir,
+    vault_folder_name,
 )
 from bossku.hooks import install_hooks, uninstall_hooks
+from bossku.memory import save_user_config
+from bossku.memory_upgrade import keep_backup, plan_upgrade, read, replace_verified, trusted_parent
+from bossku.rules_copy import refresh_rules_copy
 from bossku.skill_listing import fit_settings
 from bossku.skills import (
     copy_library_to,
@@ -254,24 +261,37 @@ def remove_instruction_blocks(home: Path) -> list[str]:
 def install_auto_memory_instructions(home: Path) -> list[str]:
     paths = instruction_files(home)
     installed = []
-    start_marker, end_marker = "<!-- bosskuai:memory:start -->", "<!-- bosskuai:memory:end -->"
     for path in paths:
         if not path.parent.is_dir():
             continue
         existing = path.read_text(encoding="utf-8") if path.is_file() else ""
-        if start_marker in existing and end_marker in existing:
-            start = existing.index(start_marker)
-            end = existing.index(end_marker, start) + len(end_marker)
-            text = existing[:start] + AUTO_MEMORY_BLOCK + existing[end:]
-        else:
-            text = existing.rstrip() + ("\n\n" if existing.strip() else "") + AUTO_MEMORY_BLOCK + "\n"
-        voice_start, voice_end = "<!-- bosskuai:voice:start -->", "<!-- bosskuai:voice:end -->"
-        if voice_start in text and voice_end in text:
-            start = text.index(voice_start)
-            end = text.index(voice_end, start) + len(voice_end)
-            text = text[:start] + DEFAULT_VOICE_BLOCK + text[end:]
-        else:
-            text = text.rstrip() + "\n\n" + DEFAULT_VOICE_BLOCK + "\n"
+        text = existing
+        leading, marker, tail = existing.partition(MARKER_END)
+        has_copy = bool(marker and leading.removeprefix("\ufeff").startswith("# Bossku Superpower"))
+        has_memory = has_copy and "\n## Memory\n" in leading and "bossku memory-brief --project" in leading
+        has_voice = has_copy and DEFAULT_VOICE_RULE in " ".join(leading.split())
+        if has_copy:
+            # Migrate the exact old instruction without touching custom Machine default text.
+            heading = "\n## Machine default\n\n"
+            before, heading_match, content = tail.partition(heading)
+            paragraph, newline, rest = content.partition("\n")
+            old_sentence = " Read that file for the latest rules before meaningful work."
+            if (heading_match and paragraph.startswith("Bossku Superpowers is on by default in every session.")
+                    and paragraph.endswith("/AGENTS.md." + old_sentence)):
+                text = leading + marker + before + heading + paragraph.removesuffix(old_sentence) + newline + rest
+
+        for name, block, in_copy in (("memory", AUTO_MEMORY_BLOCK, has_memory),
+                                     ("voice", DEFAULT_VOICE_BLOCK, has_voice)):
+            start_marker, end_marker = f"<!-- bosskuai:{name}:start -->", f"<!-- bosskuai:{name}:end -->"
+            # The stamped copy belongs to rules_copy. Only change managed blocks outside it.
+            start = text.find(start_marker, len(leading) + len(marker) if has_copy else 0)
+            end = text.find(end_marker, start) if start >= 0 else -1
+            if end >= 0:
+                before = text[:start]
+                after = text[end + len(end_marker):]
+                text = before.rstrip("\n") + after if in_copy else before + block + after
+            elif not in_copy:
+                text = text.rstrip() + ("\n\n" if text.strip() else "") + block + "\n"
         if text != existing:
             if path.exists():
                 make_path_writable(path)
@@ -284,17 +304,71 @@ def _saved_choice(cfg: dict, key: str, flag: bool | None) -> bool:
     return flag if flag is not None else cfg.get(key, True) is not False
 
 
+def disable_codex_memories(home: Path) -> dict:
+    """Disable Codex's native memories where Bossku supplies the memory instructions."""
+    import tomllib
+
+    path = home / ".codex" / "config.toml"
+    result = {"path": str(path), "changed": False}
+    if not path.parent.is_dir():
+        return {**result, "status": "skipped_not_found"}
+    try:
+        raw = path.read_bytes()
+    except FileNotFoundError:
+        raw = b""
+    try:
+        text = raw.decode("utf-8-sig")
+        expected = tomllib.loads(text)
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return {**result, "status": "skipped_invalid_toml"}
+    flags = expected.setdefault("features", {})
+    if not isinstance(flags, dict) or ("memories" in flags and not isinstance(flags["memories"], bool)):
+        return {**result, "status": "skipped_invalid_toml"}
+    current = flags.get("memories")
+    if current is False:
+        return {**result, "status": "already_disabled"}
+    flags["memories"] = False
+    nl = "\r\n" if "\r\n" in text else "\n"
+    feature = r"""(?:features|"features"|'features')"""
+    setting = r"""(?:memories|"memories"|'memories')"""
+    if current is True:
+        candidates = (text[:m.start(1)] + "false" + text[m.end(1):] for m in
+                      re.finditer(rf"{setting}[ \t]*=[ \t]*(true)\b", text))
+    else:
+        candidates = [f"features.memories = false{nl}{text}"]
+        for match in re.finditer(rf"^[ \t]*\[[ \t]*{feature}[ \t]*\][ \t]*(?:#[^\r\n]*)?(?=\r?$)", text, re.M):
+            at = match.end()
+            candidates.append(text[:at] + nl + "memories = false" + ("" if text[at:] else nl) + text[at:])
+        for match in re.finditer(rf"^{feature}[ \t]*=[ \t]*\{{[ \t]*", text, re.M):
+            at = match.end()
+            separator = "" if text[at:at + 1] == "}" else ", "
+            candidates.append(text[:at] + f"memories = false{separator}" + text[at:])
+    for candidate in candidates:
+        try:
+            unchanged = tomllib.loads(candidate) == expected
+        except tomllib.TOMLDecodeError:
+            continue
+        if unchanged:
+            bom = b"\xef\xbb\xbf" if raw.startswith(b"\xef\xbb\xbf") else b""
+            atomic_write_bytes(path, bom + candidate.encode("utf-8"))
+            return {**result, "changed": True, "status": "disabled"}
+    return {**result, "status": "skipped_unsupported_toml"}
+
+
 def install_user(
     *,
     root: Path | None = None,
     home: Path | None = None,
     profile: str = "full",
     vault: str | None = None,
+    vault_folder: str | None = None,
     memory_storage: str | None = None,
     claude: bool | None = None,
     agents: bool | None = None,
     harness: bool | None = None,
     fit_skill_list: bool | None = None,
+    replace_rules_copy: bool = False,
+    dry_run: bool = False,
 ) -> dict:
     """Install skills, agent contracts and hooks at user level.
 
@@ -306,11 +380,38 @@ def install_user(
     a plain re-install do not undo it.
     `fit_skill_list=True` also raises skillListingBudgetFraction in ~/.claude/settings.json so Claude Code keeps every
     skill description on a 1M-context model (bossku.skill_listing). It is the one choice that is off for a first
-    install, because it costs context; False stops raising it and leaves the value alone."""
+    install, because it costs context; False stops raising it and leaves the value alone.
+    An existing copy of AGENTS.md at the top of a global instruction file is refreshed while it is unedited
+    (bossku.rules_copy); `replace_rules_copy=True` also replaces an edited one and keeps the old file as <name>.bossku-bak.
+    It is never saved to config.json."""
     r = repo_root(root)
     h = home if home is not None else Path.home()
-    cfg_path = user_config_dir(h) / "config.json"
-    cfg: dict = json.loads(cfg_path.read_text(encoding="utf-8")) if cfg_path.is_file() else {}
+    cfg_path = trusted_parent(user_config_dir(h) / "config.json")
+    original = read(cfg_path)
+    cfg: dict = json.loads(original) if original is not None else {}
+    if vault:
+        cfg["obsidian_vault"] = vault
+    if vault_folder is not None and ("vault_folder" in cfg or vault_folder != "Projects" or not cfg.get("obsidian_vault")):
+        cfg["vault_folder"] = vault_folder
+    if vault_folder is not None:
+        vault_folder_name(cfg)
+    if memory_storage is not None:
+        if memory_storage not in {"repo", "obsidian"}:
+            raise ValueError("memory_storage must be repo or obsidian")
+        if memory_storage == "obsidian" and not cfg.get("obsidian_vault"):
+            raise ValueError("obsidian memory requires --vault or a configured obsidian_vault")
+        if memory_storage == "repo":
+            cfg["memory_storage"] = "repo"
+    memory_cfg = dict(cfg)
+    upgrade = None
+    try:
+        vault_folder_name(memory_cfg)
+        upgrade = plan_upgrade(memory_cfg, h, memory_storage)
+        summary = upgrade.summary()
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError) as exc:
+        summary = [f"Warning: memory upgrade deferred: {exc}"]
+    if dry_run:
+        return {"memory_upgrade": summary}
     claude, agents, harness = (_saved_choice(cfg, key, flag)
                                for key, flag in (("claude_skills", claude), ("agents", agents), ("harness", harness)))
     fit = fit_skill_list if fit_skill_list is not None else cfg.get("fit_skill_list") is True
@@ -364,19 +465,45 @@ def install_user(
     cfg["claude_skills"], cfg["agents"], cfg["harness"] = claude, agents, harness
     if fit or "fit_skill_list" in cfg:     # a default install leaves config.json without the key, as before
         cfg["fit_skill_list"] = fit
-    if vault:
-        cfg["obsidian_vault"] = vault
-    if memory_storage is not None:
-        if memory_storage not in {"repo", "obsidian"}:
-            raise ValueError("memory_storage must be repo or obsidian")
-        if memory_storage == "obsidian" and not cfg.get("obsidian_vault"):
-            raise ValueError("obsidian memory requires --vault or a configured obsidian_vault")
-        cfg["memory_storage"] = memory_storage
-    cfg_path.parent.mkdir(parents=True, exist_ok=True)
-    cfg_path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+    config_backup = None
+    if upgrade is not None:
+        try:
+            if read(cfg_path) != original:
+                raise ValueError(f"Configuration changed during installation: {cfg_path}")
+            if original is not None and (upgrade.moves or memory_cfg != json.loads(original)):
+                config_backup = keep_backup(cfg_path, original, h)
+            upgrade.apply()
+        except (OSError, ValueError, RuntimeError) as exc:
+            summary = [*upgrade.archived, f"Warning: memory upgrade deferred: {exc}"]
+            if upgrade.archived:
+                # The old BosskuAI/ folder may already be archived. Keep sessions on the new folder so they do not
+                # recreate the legacy one; storage stays as it was, so the next update still finishes repo moves.
+                for key in ("vault_folder", "memory_upgrade_legacy_vault"):
+                    if key in memory_cfg:
+                        cfg[key] = memory_cfg[key]
+            upgrade = None
+    if upgrade is None:
+        cfg["memory_upgrade_pending"] = cfg.get("memory_upgrade_pending") or True
+    else:
+        for key in ("vault_folder", "memory_storage", "memory_upgrade_pending", "memory_upgrade_legacy_vault"):
+            if key in memory_cfg:
+                cfg[key] = memory_cfg[key]
+            else:
+                cfg.pop(key, None)
+    try:
+        if read(cfg_path) != original:
+            raise ValueError(f"Configuration changed during installation: {cfg_path}")
+        if original is None:
+            save_user_config(cfg, h)
+        elif cfg != json.loads(original):
+            replace_verified(cfg_path, original, json.dumps(cfg, indent=2).encode(), h, prepared_backup=config_backup)
+    except (OSError, ValueError) as exc:
+        summary.append(f"Warning: configuration could not be saved: {exc}. Retry bossku update.")
     # Default denser Obsidian auto-sync hooks (clone → pip install -e . → bossku install).
     hooks_result = install_hooks(home=h, harness=harness, root=r)
+    rules_copy = refresh_rules_copy(r, h, replace=replace_rules_copy)
     memory_instructions = install_auto_memory_instructions(h)
+    codex_memory = disable_codex_memories(h) if str(instruction_files(h)[0]) in memory_instructions else None
     fitted = {"skill_listing": fit_settings(h)} if fit else {}   # a default install adds no key
     return {
         "agents_skills": str(agents_dest),
@@ -401,23 +528,28 @@ def install_user(
         "tools": tools_coverage_map(agents_dest, claude_dest, claude),
         "hooks": hooks_result,
         "auto_memory_instructions": memory_instructions,
+        **({"codex_memory": codex_memory} if codex_memory else {}),
+        "memory_upgrade": summary,
+        "rules_copy": rules_copy,
         **fitted,
     }
 
 
-def update_user(*, root: Path | None = None, home: Path | None = None) -> dict:
+def update_user(*, root: Path | None = None, home: Path | None = None, replace_rules_copy: bool = False,
+                dry_run: bool = False) -> dict:
     cfg_path = user_config_dir(home) / "config.json"
     profile = "full"
-    vault = None
     effective_root = root
     if cfg_path.is_file():
         cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
         profile = cfg.get("profile", "full")
-        vault = cfg.get("obsidian_vault")
         if effective_root is None and cfg.get("installed_from"):
             effective_root = Path(cfg["installed_from"])
     # install_user keeps the saved --no-claude / --no-agents / --no-harness choices when none is given.
-    return install_user(root=effective_root, home=home, profile=profile, vault=vault)
+    extra = {"replace_rules_copy": True} if replace_rules_copy else {}
+    if dry_run:
+        extra["dry_run"] = True
+    return install_user(root=effective_root, home=home, profile=profile, **extra)
 
 
 def uninstall_user(*, root: Path | None = None, home: Path | None = None, purge: bool = False) -> dict:

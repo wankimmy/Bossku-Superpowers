@@ -23,7 +23,7 @@ A loaded skill stays in the conversation and is read again on every later turn, 
 
 ## Profiles
 
-`bossku install --profile lean` (where a first install starts) lists 28 everyday skills with short descriptions and installs the other ~645 whole in `~/.bosskuai/library`. The agent reaches them through [`bosskuai-skill-finder`](../skills/bosskuai-skill-finder/SKILL.md): `bossku skills find "<task>"` names the skills and `bossku skills show <id>` prints one. The list lives in [`skills/lean.json`](../skills/lean.json); `bossku validate` keeps it small and complete.
+`bossku install --profile lean` (where a first install starts) lists 29 everyday skills with short descriptions and installs the other ~645 whole in `~/.bosskuai/library`. The agent reaches them through [`bosskuai-skill-finder`](../skills/bosskuai-skill-finder/SKILL.md): `bossku skills find "<task>"` names the skills and `bossku skills show <id>` prints one. The list lives in [`skills/lean.json`](../skills/lean.json); `bossku validate` keeps it small and complete.
 
 `bossku install --profile core` installs Bossku co-founder essentials plus the **loop-engineering** pack (12 loop/triage/CI/PR skills) and `bosskuai-grounding`. Always-on loop discipline is in [`AGENTS.md`](../AGENTS.md#loop-engineering-always-on); always-on grounding is in [`AGENTS.md`](../AGENTS.md#grounding-always-on).
 
@@ -40,6 +40,10 @@ Library-only skills (416) live in `library/`, not `skills/`, because the Claude 
 | marketingskills | 52 marketing/CRO/SEO/copy skills | — |
 | superpowers | 15 process skills (brainstorm, TDD, debug, plans, session diagnosis) | — |
 | hallmark | Anti-AI design skill | — |
+| astryx | 1 design-system skill (React components, templates, themes; needs `@astryxdesign/cli`) | — |
+| hairline | 2 isometric line-figure skills (create, adopt an SVG) | — |
+| unslop | 1 skill that redesigns AI-looking existing UI | — |
+| magic-mcp | 1 skill for the 21st.dev component catalog (needs the 21st MCP server and API key) | — |
 | browser-use | 4 browser agent skills | `browser-use` |
 | graphify | Knowledge-graph skill | `graphifyy` |
 | markitdown | Document conversion skill | `markitdown[all]` |

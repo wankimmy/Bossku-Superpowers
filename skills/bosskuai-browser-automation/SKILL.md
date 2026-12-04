@@ -29,7 +29,14 @@ description: Use when doing browser-level testing, UI verification, automated us
 | Playwright MCP | Browser automation (required) | Without Playwright MCP, provide script templates for manual execution |
 | Chrome DevTools MCP (Google) | Runtime inspection, performance profiling, network analysis, accessibility audits (optional) | Without DevTools MCP, use Playwright's built-in tracing and Lighthouse CLI as alternatives |
 
-Note: For headless scripting and CI, Playwright is required. Read its version from `package.json` and the lockfile (`npm ls @playwright/test` prints the installed one). Browser builds belong to that version, so run `npx playwright install` after an upgrade, and check the latest with `npm view @playwright/test version`.
+## Playwright browser tests
+
+Use Microsoft Edge Stable. Read Playwright's version from the project manifest
+and lockfile. Set `use: { channel: 'msedge' }` in `playwright.config.ts` or
+`playwright.config.js` and use `chromium.launch({ channel: 'msedge' })` for
+standalone scripts. For Docker-based suites, provision Edge in the test image.
+If Edge is unavailable, report the check as blocked and rerun in an environment
+with Edge. Never auto-download a browser or silently switch to bundled Chromium.
 
 ## Workflow
 

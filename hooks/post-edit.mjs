@@ -19,7 +19,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { emit, errorText, ext, isMain, isOff, isScratch, logEvent, readStdinJson, toPosix } from "./_lib.mjs";
+import { emit, executableLookup, errorText, ext, isMain, isOff, isScratch, logEvent, readStdinJson, toPosix, which } from "./_lib.mjs";
 
 const MAX_BYTES = 512 * 1024;
 const UI_EXT = new Set(["html", "htm", "tsx", "jsx", "vue", "svelte", "astro", "mdx", "blade.php"]);
@@ -59,40 +59,10 @@ const FLOW_ONLY = /@flow\b|^\s*(?:import|export)\s+type\b/m;
 // A lone `<` only: merge-conflict markers fail with `'<<'` and must stay a syntax error.
 const JSX_TOKEN = /SyntaxError: Unexpected token (?:'<'|<(?![<=]))/;
 
-// First `bin` on PATH, never one in the current folder. Windows `where` (and an empty or "." PATH entry) looks there
-// first, and hooks run in the project, so a php.exe planted in a repo would run on every .php edit.
-export function which(bin) {
-  const win = process.platform === "win32";
-  const norm = (p) => {
-    let r = path.resolve(p);
-    try {
-      r = fs.realpathSync.native(r);
-    } catch {
-      /* missing folder: the plain spelling */
-    }
-    return win ? r.toLowerCase() : r;
-  };
-  const here = norm(process.cwd());
-  const exts = win ? (process.env.PATHEXT || ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean) : [""];
-  const names = win && exts.some((x) => bin.toLowerCase().endsWith(x.toLowerCase())) ? [bin] : exts.map((x) => bin + x);
-  for (const raw of (process.env.PATH || "").split(path.delimiter)) {
-    const dir = raw.replace(/^"|"$/g, "");
-    if (!dir || norm(dir) === here) continue;
-    for (const name of names) {
-      const full = path.join(dir, name);
-      try {
-        if (!fs.statSync(full).isFile()) continue;
-        if (!win) fs.accessSync(full, fs.constants.X_OK);
-        return full;
-      } catch {
-        /* next */
-      }
-    }
-  }
-  return null;
-}
+export { which };
 
-export function syntaxCheck(file, e) {
+export function syntaxCheck(file, e, workspace) {
+  const lookup = executableLookup(workspace);
   const posix = toPosix(file);
   const base = posix.split("/").pop() || "";
   try {
@@ -120,7 +90,7 @@ export function syntaxCheck(file, e) {
       }
     }
     if (e === "php") {
-      const php = which("php");
+      const php = lookup("php");
       if (!php) return null;
       const r = spawnSync(php, ["-l", file], { encoding: "utf8", timeout: 10000 });
       return r.status === 0 ? null : (r.stdout || r.stderr || "php -l failed").trim();
@@ -129,7 +99,11 @@ export function syntaxCheck(file, e) {
       // Exit 0 = valid, exit 1 with our SyntaxError line = invalid; anything else (missing binary, Windows Store
       // stub, broken interpreter) means try the next candidate. compile() writes no __pycache__ into the project.
       for (const py of [process.env.BOSSKU_PYTHON, "python3", "python", "py"].filter(Boolean)) {
-        const r = spawnSync(py, ["-c", PY_SYNTAX, file], { encoding: "utf8", timeout: 10000 });
+        const executable = lookup(py);
+        if (!executable) continue;
+        // An explicit version keeps the Windows launcher out of the active virtualenv.
+        const launcherArgs = path.basename(executable).toLowerCase() === "py.exe" ? ["-3"] : [];
+        const r = spawnSync(executable, [...launcherArgs, "-I", "-c", PY_SYNTAX, file], { encoding: "utf8", timeout: 10000 });
         if (r.error) continue;
         if (r.status === 0) return null;
         if (r.status === 1 && /^SyntaxError:/m.test(r.stdout)) return r.stdout.trim();
@@ -202,7 +176,7 @@ if (isMain(import.meta.url)) {
     const e = ext(file);
     const short = toPosix(file).split("/").slice(-3).join("/");
 
-    const syntax = syntaxCheck(file, e);
+    const syntax = syntaxCheck(file, e, input.cwd);
     if (syntax) {
       logEvent(input, "post-edit", "syntax");
       process.stderr.write(`BosskuAI post-edit: syntax error in ${short}. Fix it before doing anything else.\n${syntax.slice(0, 1200)}\n`);

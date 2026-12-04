@@ -487,8 +487,8 @@ class CodexHintHookTests(unittest.TestCase):
         self.assertEqual(again["status"], "already_installed")
         self.assertEqual(self.path.read_bytes(), before)
         hooks = self.hooks()
-        self.assertEqual(sorted(hooks), ["SessionEnd", "Stop", "UserPromptSubmit"])
-        self.assertEqual([len(hooks[e]) for e in sorted(hooks)], [1, 1, 1])
+        self.assertEqual(sorted(hooks), ["SessionEnd", "SessionStart", "Stop", "UserPromptSubmit"])
+        self.assertTrue(all(len(entries) == 1 for entries in hooks.values()))
         self.assertEqual(json.dumps({e: hooks[e] for e in CODEX_EVENTS}, sort_keys=True), stop_before)
         entry = hooks["UserPromptSubmit"][0]["hooks"][0]
         self.assertEqual(entry["type"], "command")
@@ -498,14 +498,15 @@ class CodexHintHookTests(unittest.TestCase):
         self.assertIn("codex-sync-hook", json.dumps(hooks["Stop"]))
         self.assertEqual(codex_hint_commands(self.home), [entry["command"]])
 
-    def test_an_older_install_with_only_the_stop_entries_gets_just_the_hint_added(self):
+    def test_an_older_install_with_only_the_stop_entries_gets_the_hint_and_brief(self):
         install_hooks(home=self.home, tools=("codex",))
         data = json.loads(self.path.read_text(encoding="utf-8"))
         del data["hooks"]["UserPromptSubmit"]
+        del data["hooks"]["SessionStart"]
         self.path.write_text(json.dumps(data), encoding="utf-8")
         stop_before = json.dumps(data["hooks"]["Stop"])
         result = install_hooks(home=self.home, tools=("codex",))["codex"]
-        self.assertEqual(result["added"], ["skill-hint"])
+        self.assertEqual(result["added"], ["skill-hint", "session-brief"])
         self.assertEqual(json.dumps(self.hooks()["Stop"]), stop_before)
         self.assertEqual(len(codex_hint_commands(self.home)), 1)
 
