@@ -109,13 +109,31 @@ def _read_note(folder: Path, filename: str) -> str:
     return ensure_inside(folder / filename, folder).read_text(encoding="utf-8-sig")
 
 
+def _claude_auto_memory_dir(home: Path | None) -> Path | None:
+    """The folder `autoMemoryDirectory` in ~/.claude/settings.json names, when it is absolute or starts with ~/."""
+    base = home or Path.home()
+    try:
+        settings = json.loads((base / ".claude" / "settings.json").read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return None
+    value = settings.get("autoMemoryDirectory") if isinstance(settings, dict) else None
+    if not isinstance(value, str) or not value.strip():
+        return None
+    value = value.strip()
+    folder = base / value[2:] if value.startswith(("~/", "~\\")) else Path(value)
+    return folder if folder.is_absolute() else None
+
+
 def _claude_index(project: Path, folder: Path, home: Path | None, budget: int) -> list[str]:
     filename = "claude-memory/MEMORY.md"
     try:
-        vault_folder = _claude_index_folder(project, folder, home)
-        if vault_folder is None:
+        auto = _claude_auto_memory_dir(home)
+        if auto is not None and (auto / "MEMORY.md").is_file():  # Claude writes its memory there directly
+            lines = _read_note(auto, "MEMORY.md").splitlines()
+        elif (vault_folder := _claude_index_folder(project, folder, home)) is None:
             return []
-        lines = _read_note(vault_folder, filename).splitlines()
+        else:
+            lines = _read_note(vault_folder, filename).splitlines()
     except FileNotFoundError:
         return []
     except (OSError, ValueError, TypeError, RuntimeError):

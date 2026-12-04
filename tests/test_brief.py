@@ -100,6 +100,35 @@ class MemoryBriefTests(unittest.TestCase):
                 self.assertEqual(sum("Other entry" in line for line in result.splitlines()), 1)
                 self.assertLess(len(result), 850)
 
+    def test_claude_index_follows_auto_memory_directory_when_it_is_set(self):
+        vault = Path(self.tmp.name) / "vault"
+        mirror = vault / "BosskuAI" / self.project.name / "claude-memory" / "MEMORY.md"
+        mirror.parent.mkdir(parents=True)
+        mirror.write_text("- [Old](old.md) — The old mirrored copy.\n", encoding="utf-8")
+        save_user_config({"memory_storage": "obsidian", "obsidian_vault": str(vault),
+                          "memory_project_roots": [str(self.project)]}, self.home)
+        live = vault / "Projects" / "_agent-memory"
+        live.mkdir(parents=True)
+        (live / "MEMORY.md").write_text("- [Deploy](deploy.md) — Deploy with git pull.\n", encoding="utf-8")
+        settings = self.home / ".claude" / "settings.json"
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        settings.write_text(json.dumps({"autoMemoryDirectory": str(live)}), encoding="utf-8")
+        result = memory_brief(self.project, home=self.home)
+        self.assertIn("Deploy with git pull.", result)
+        self.assertNotIn("The old mirrored copy.", result)
+        # a ~/ value resolves under the home folder
+        home_live = self.home / "mem"
+        home_live.mkdir()
+        (home_live / "MEMORY.md").write_text("- [Home](h.md) — Home-relative memory.\n", encoding="utf-8")
+        settings.write_text(json.dumps({"autoMemoryDirectory": "~/mem"}), encoding="utf-8")
+        self.assertIn("Home-relative memory.", memory_brief(self.project, home=self.home))
+        # unset, relative, missing or broken: the mirrored copy is used
+        for text in ("{}", json.dumps({"autoMemoryDirectory": "relative/dir"}),
+                     json.dumps({"autoMemoryDirectory": str(vault / "nope")}), "{broken"):
+            with self.subTest(settings=text):
+                settings.write_text(text, encoding="utf-8")
+                self.assertIn("The old mirrored copy.", memory_brief(self.project, home=self.home))
+
     def test_session_hook_output_has_the_shape_claude_code_expects(self):
         remember(self.project, "plan", "Ship the importer next.", home=self.home)
         out = session_output(json.dumps({"cwd": str(self.project)}), home=self.home)
