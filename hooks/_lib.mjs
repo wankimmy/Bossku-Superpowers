@@ -180,15 +180,18 @@ function within(p, dir) {
   return spellings(p).some((a) => dirs.some((d) => a === d || a.startsWith(d + "/")));
 }
 
-// Files that are not part of any project: Claude Code's own config folder (workflow scripts, memory, plans)
-// and the OS temp folder. The hooks give them no syntax check, no lint and no "unverified edit". Narrow on
-// purpose: /add-dir folders and sibling repos still count, and so does a session that works inside one of
-// those folders itself (cwd under the same root).
+// Files that are not part of any project: Claude Code's own config folder (workflow scripts, memory, plans),
+// the OS temp folder and Orca's per-chat visuals folder (ORCA_CHAT_SCRATCH_DIR). The hooks give them no syntax
+// check, no lint and no "unverified edit". Narrow on purpose: /add-dir folders and sibling repos still count,
+// and so does a session that works inside one of those folders itself (cwd under the same root).
 export function isScratch(file, cwd) {
   try {
     if (!file || !path.isAbsolute(file)) return false;
     const here = cwd && path.isAbsolute(cwd) ? cwd : "";
-    return [path.join(os.homedir(), ".claude"), os.tmpdir()].some((root) => within(file, root) && !(here && within(here, root)));
+    const roots = [path.join(os.homedir(), ".claude"), os.tmpdir()];
+    const chat = process.env.ORCA_CHAT_SCRATCH_DIR || "";
+    if (path.isAbsolute(chat)) roots.push(chat);
+    return roots.some((root) => within(file, root) && !(here && within(here, root)));
   } catch {
     return false; // fail open: treat it as a normal file
   }

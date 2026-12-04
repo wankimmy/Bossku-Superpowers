@@ -1842,7 +1842,7 @@ function sandbox() {
   fs.mkdirSync(path.join(home, ".claude", "workflows"), { recursive: true });
   fs.mkdirSync(path.join(home, "proj", "src"), { recursive: true });
   fs.mkdirSync(tmp, { recursive: true });
-  return { base, home, tmp, env: { HOME: home, USERPROFILE: home, TMPDIR: tmp, TMP: tmp, TEMP: tmp } };
+  return { base, home, tmp, env: { HOME: home, USERPROFILE: home, TMPDIR: tmp, TMP: tmp, TEMP: tmp, ORCA_CHAT_SCRATCH_DIR: "" } };
 }
 
 function withEnv(env, fn) {
@@ -1874,6 +1874,16 @@ test("isScratch: ~/.claude and the OS temp folder only, unless the session works
     // the session itself runs inside the folder: its edits count
     assert.equal(isScratch(path.join(home, ".claude", "workflows", "w.js"), path.join(home, ".claude")), false);
     assert.equal(isScratch(path.join(tmp, "play", "a.js"), path.join(tmp, "play")), false);
+    // Orca's per-chat visuals folder counts only while ORCA_CHAT_SCRATCH_DIR names it
+    const chat = path.join(home, "AppData", "orca", "chat-scratch", "abc");
+    assert.equal(isScratch(path.join(chat, "diagram.html"), path.join(home, "proj")), false, "unset: a normal file");
+    withEnv({ ORCA_CHAT_SCRATCH_DIR: chat }, () => {
+      assert.equal(isScratch(path.join(chat, "diagram.html"), path.join(home, "proj")), true);
+      assert.equal(isScratch(path.join(home, "AppData", "orca", "chat-scratch", "other", "a.html"), path.join(home, "proj")), false, "another chat's folder");
+    });
+    withEnv({ ORCA_CHAT_SCRATCH_DIR: "relative/dir" }, () => {
+      assert.equal(isScratch(path.join(home, "proj", "relative", "dir", "a.html"), path.join(home, "proj")), false, "a relative value is ignored");
+    });
     // being inside one of the two folders does not open the other
     assert.equal(isScratch(path.join(home, ".claude", "workflows", "w.js"), path.join(tmp, "play")), true);
     // a link into the folder is the folder (for a file that exists)

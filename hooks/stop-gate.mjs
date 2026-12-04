@@ -7,8 +7,8 @@
 //
 // Never fires twice in a row (stop_hook_active), never blocks doc-only turns,
 // and accepts an explicit "not verified / could not run" statement in the final
-// message as the honest way out. Edits under ~/.claude and the OS temp folder are
-// not source edits (isScratch). Off switch: BOSSKU_STOP_GATE=off.
+// message as the honest way out. Edits under ~/.claude, the OS temp folder and
+// Orca's chat visuals folder are not source edits (isScratch). Off switch: BOSSKU_STOP_GATE=off.
 //
 // Security gate (a must rule, see bossku/security.py): a turn that changed code, a
 // dependency manifest or infra/CI/agent config must end with a `Security gate:`
