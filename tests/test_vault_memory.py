@@ -88,6 +88,14 @@ class VaultMemoryTests(unittest.TestCase):
                 with mock.patch.object(Path, 'resolve', autospec=True, side_effect=lambda path: path):
                     self.assertEqual(auto_namespace(root, {'memory_project_roots': [str(root)]}, self.vault), expected)
 
+    def test_agent_data_folders_are_not_projects(self):
+        codex = self.home / '.codex' / 'memories'
+        (codex / '.git').mkdir(parents=True)        # Codex keeps its memories in git
+        codex = codex.resolve()                     # callers pass resolved roots (Windows temp can be a short path)
+        self.assertEqual(auto_namespace(codex, {}, self.vault, home=self.home), '_other-notes')
+        cfg = {'memory_project_roots': [str(codex)]}
+        self.assertEqual(auto_namespace(codex, cfg, self.vault, home=self.home), 'memories')
+
     def test_redaction_runs_before_vault_write(self):
         result = remember(self.project, 'learning', 'api_key=supersecret123', home=self.home)
         content = Path(result['file']).read_text(encoding='utf-8')

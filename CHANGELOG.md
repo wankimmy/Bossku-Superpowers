@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.16.1 - Memory upgrade fixes
+
+### Fixed
+
+- Agent data folders (`~/.codex`, `~/.claude`, `~/.cursor`, `~/.bosskuai`) are no longer treated as projects, so `bossku update` does not create a `Projects/memories` folder from Codex's git-backed memory folder.
+- A memory upgrade test failed on Windows because it searched a list's `str()`, which doubles backslashes.
+
 ## v2.16.0 - Orchestrator by default, shared vault memory, Docker tests and SSH deploys
 
 ### Added

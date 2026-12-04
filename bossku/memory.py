@@ -37,6 +37,7 @@ TEMP_SKIP = "the project is in the OS temp folder, so it is not copied to a vaul
 # Notes from a folder that is not a project (a Codex chat folder, a scratch folder) all go to this one vault folder,
 # so throwaway folder names never become top-level vault folders.
 INBOX = "_other-notes"
+HOST_DATA_DIRS = (".codex", ".claude", ".cursor", ".bosskuai")
 
 
 def load_user_config(home: Path | None = None) -> dict:
@@ -173,6 +174,9 @@ def auto_namespace(project_root: Path, cfg: dict, vault: Path, *, home: Path | N
     roots = cfg.get("memory_project_roots") or []
     if any(Path(r).resolve() == project_root for r in roots if isinstance(r, str)):
         return auto_project_segment(project_root.name)
+    hosts = [(home or Path.home()).resolve() / d for d in HOST_DATA_DIRS]
+    if any(project_root.is_relative_to(h) for h in hosts):
+        return INBOX     # an agent's own data folder (Codex keeps memories in git) is not a user project
     if git_top(project_root) == project_root:
         identity = git_identity(project_root)
         if identity:

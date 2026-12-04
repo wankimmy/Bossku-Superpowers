@@ -296,10 +296,11 @@ class MemoryUpgradeTests(unittest.TestCase):
             return {p: p.read_bytes() if p.is_file() else None for p in self.home.rglob("*")}
         before = snapshot()
         preview = update_user(root=ROOT, home=self.home, dry_run=True)
-        self.assertIn(str(source), str(preview))
+        # Join the lines: str() of a list doubles Windows backslashes, so a path would never match.
+        self.assertIn(str(source), "\n".join(preview["memory_upgrade"]))
         self.assertEqual(snapshot(), before)
         result = install_user(root=ROOT, home=self.home, profile="core")
-        self.assertIn(str(source), str(result["memory_upgrade"]))
+        self.assertIn(str(source), "\n".join(result["memory_upgrade"]))
         backups = list(migration.backup_folder(dest / "decisions.md", self.home).glob("*.bak"))
         self.assertEqual([p.read_bytes() for p in backups], [b"A\r\n"])
         self.assertFalse(source.exists())
