@@ -1,5 +1,19 @@
 # Changelog
 
+## v2.17.0 - Done means proven
+
+### Added
+
+- **Done means proven.** Before building, agents name the proof the deliverable needs (UI: a screenshot plus every changed button and link clicked; a report: each number traced to its source; a deck: every slide rendered; an automation: one real test-scoped run end to end), use the result the way a user would, and never grade their own work.
+- **Every repeat correction becomes a check.** When the user corrects a mistake made before, the fix is a test, lint rule, hook or validate step that fails if it comes back, shown red then green. A text rule or learned skill is the fallback. `bosskuai-learn` picks a check first for code-checkable lessons.
+- **One-way doors.** Sending to real people, publishing, deleting and paying always get the user's look or a hard block; agents archive or soft-delete user and production records rather than hard-delete them.
+- `bosskuai-product-verification` has a proof-by-deliverable table and keeps a user-facing feature list in the project's `features.md`.
+- **OMP extension** (`hooks/omp.mjs`): runs the guard on bash, blocks writes to rules and agent config and reads of credential files, caps session spend from `bossku.json`, and adds the memory brief to the system prompt. The brief follows Claude Code's `autoMemoryDirectory`.
+
+### Fixed
+
+- The stop gate no longer treats Orca chat visuals (`ORCA_CHAT_SCRATCH_DIR`) as source or UI edits.
+
 ## v2.16.1 - Memory upgrade fixes
 
 ### Fixed
