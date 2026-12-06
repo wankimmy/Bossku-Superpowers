@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "source": {
-    "git_revision": null,
-    "working_tree_modified": null,
-    "routing_inputs_sha256": "cb03937afad13ff90eaf329c3bc6d4692fb8304c186cb086b981953d4c2ffafd",
+    "git_revision": "99704539a7471158e0aa6e2b68145ecb94ff5a64",
+    "working_tree_modified": false,
+    "routing_inputs_sha256": "30fec18fd61cbb0b7149c3ddc0368b690eee9b6e614daed0a39a9b0445ba5e76",
     "input_files_sha256": {
       "scripts/benchmark_routing.py": "178cf9011baaea17cbed4860e60bb90b5ca9048b8d3f53ea262c366da2422b36",
       "bossku/index.py": "c91b2b094f60aa468dbc3c9d38568edbc71ae63e5073cf70c77ea400a39b8dae",
@@ -13,9 +13,9 @@
       "skills/aliases.json": "8fdb34e9f281d6569f7376fbec23f27655f950f9110d59384afd74d7a5da5fb8",
       "skills/vendored.json": "f343389a42c1a965fa20806503390dc5183b8c14152e20f5f44123335887d1b9"
     },
-    "fresh_index_sha256": "3cb7854f8723832851f5224884076da5070253d82994823b2268a06e777c0fca"
+    "fresh_index_sha256": "99fd748ece2995cdd2abb7baea8e68592c1f8497bfa78e952b3a4095baca3948"
   },
-  "python_version": "3.12.16",
+  "python_version": "3.12.10",
   "corpus": {
     "kind": "curated regression corpus, not held-out",
     "source": "tests/test_routing.py",
