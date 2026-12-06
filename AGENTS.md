@@ -87,7 +87,7 @@ The Claude Code stop hook asks once for a post-edit diff and verdict (off: `BOSS
 
 ## Risk pauses
 
-Ask before payments, auth, secrets, privacy, data loss or migrations. Never stage or commit secrets (`.env`, `*.pem`, `*.key`, credentials). Push, merge and PRs need the user's go-ahead or an approved loop spec. If repo and notes leave a costly decision unresolved, ask 1–3 numbered questions (`1-yes/no  2-A/B`).
+Ask before payments, auth, secrets, privacy, data loss or migrations. One-way doors (sending email, SMS or notifications to real people, publishing, deleting, paying) always get the user's look or a hard block; when removing user or production records, agents archive or soft-delete rather than hard-delete. Two-way doors can rely on automatic checks, and a throwaway prototype can skip most of them. Never stage or commit secrets (`.env`, `*.pem`, `*.key`, credentials). Push, merge and PRs need the user's go-ahead or an approved loop spec. If repo and notes leave a costly decision unresolved, ask 1–3 numbered questions (`1-yes/no  2-A/B`).
 Ask every question or approval through the host's question popup (Claude Code `AskUserQuestion`, or the host's equivalent) with clear options, recommended first. Fall back to text only when the host has none. Status updates stay in text.
 Routine, reversible work needs no approval, even if a skill asks for it. Follow project conventions, state assumptions and verify.
 
@@ -106,6 +106,11 @@ Routine, reversible work needs no approval, even if a skill asks for it. Follow 
 ## Verification
 
 Recheck the request and diff, run relevant checks and state gaps. End with `VERIFIED_COMPLETE`, `PARTIALLY_COMPLETE`, `FAILED_VERIFICATION`, `BLOCKED` or `AWAITING_AUTHORIZATION` with evidence. `bossku evidence --transcript <path>` lists edits and checks.
+
+- Done means proven. Before building, name the proof the deliverable needs, run on test data with real sends and payments off: UI, a screenshot plus every changed button and link clicked; a report, each number traced to its source; a deck, every slide rendered and looked at; an automation, one real run end to end with its output.
+- Use what you built the way a user would (`bosskuai-product-verification`). Green tests, type checks or CI do not prove the change does what was meant, and a test that restates the code proves nothing.
+- The builder never grades its own work: a fresh-context reviewer, another model family when one is available, checks it.
+- Every repeat correction becomes a check. When the user corrects a mistake made before, add a test, lint rule, hook or validate step that fails if it comes back, and show it red then green. A text rule or learned skill is the fallback for what code cannot check.
 
 - Run all tests in Docker via a project Compose service or `docker run --rm`. Keep test dependencies off the host. Clean test containers and volumes with `docker compose down -v`.
 - Browser tests use the owner's Microsoft Edge via Playwright `channel: 'msedge'`. Skip bundled browser downloads.

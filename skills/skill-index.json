@@ -1,6 +1,6 @@
 {
   "version": "2.1.0",
-  "fingerprint": "3d0ebafcee93cb61",
+  "fingerprint": "82fb64b487f0556a",
   "count": 680,
   "aliases": {
     "bosskuai-caveman": "bosskuai-token-saver",
@@ -20797,6 +20797,8 @@
         "differ",
         "nearby",
         "workflow",
+        "proof",
+        "deliverable",
         "gotcha",
         "output",
         "reference",

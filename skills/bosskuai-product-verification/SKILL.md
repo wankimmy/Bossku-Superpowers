@@ -16,7 +16,7 @@ Verify what a user can actually do in the running product. A passing test suite 
 
 ## Workflow
 
-1. Identify the changed user path and an observable success condition. Read the repo's launch/test commands, configuration requirements, and existing verification recipe. Record which build you tested (commit SHA or version string), so the evidence matches what ships.
+1. Identify the changed user path and an observable success condition, before building where you can. Name the proof the deliverable needs (table below). Read the repo's launch/test commands, configuration requirements, and existing verification recipe. Record which build you tested (commit SHA or version string), so the evidence matches what ships.
 2. Confirm the environment and test data. Use a disposable account, temporary home, or test database when the path writes state. Respect existing authorization for actions. For a path that reads or writes real records, use a copy of production data only after the user approves that copy. Ask the user to prepare one if none exists. Before you run anything, check that personal data is masked and that email, SMS, payment and webhook calls are switched off. Delete the copy when the test ends. Seed realistic data: clean temporary data hides nulls and legacy rows.
 3. Choose the lightest real check: invoke the CLI as a user would, exercise the service boundary, or walk the browser journey. Use an installed browser tool; do not assume a tool, server, or credential exists.
 4. When diagnosing a regression, capture the original failure or baseline before the fix. Record the command, inputs, expected result, and observed result.
@@ -24,6 +24,19 @@ Verify what a user can actually do in the running product. A passing test suite 
 6. Record exit codes, returned values, persisted effects, or screenshots when useful. Redact secrets and personal data from evidence.
 7. Turn repeated checks into a project-specific recipe or automated test only when it saves recurring work. Include prerequisites, launch command, readiness signal, test inputs, cleanup, and evidence.
 8. Report `passed`, `failed`, or `blocked` for each acceptance criterion. Name checks that could not run; do not substitute a unit-test pass for missing product evidence.
+
+## Proof by deliverable
+
+| Deliverable | Proof |
+|---|---|
+| Web page or app screen | Screenshot of the changed state, every changed button and link clicked, plus the loading, empty and error states it can reach |
+| CLI or API | Real invocation with exit code or response, and the state it changed |
+| Report or spreadsheet | Each number traced back to its source row or query |
+| Slide deck or document | Every slide or page rendered and looked at, not only the source file |
+| Automation, job or webhook | One real (test-scoped) run end to end, showing what came out the other side |
+| Bug fix | The failure reproduced before the fix and gone after it |
+
+Keep the app's user-facing feature list in the project notes (`features.md`), written from the user's point of view ("the filter chips above the order list"), so "that thing in the left sidebar" maps to a real path without guessing.
 
 ## Gotchas
 

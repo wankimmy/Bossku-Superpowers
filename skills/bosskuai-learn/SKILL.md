@@ -15,7 +15,7 @@ Turn what this session taught into learned skills that later sessions read, and 
 ## Learn pass
 
 1. **Find the lessons.** Good signals: the user corrected your style, format or steps ("stop doing X" is a first-class signal); a fix, workaround or setup step that took real effort; a skill you used turned out wrong or missing a step. Skip one-off narratives and environment noise. Nothing worth keeping is a valid result: say so in one line.
-2. **Pick the artifact.** A reusable how-to becomes a learned skill. A decision, plan or fact goes to `bossku remember` instead (see `bosskuai-continuous-learning`). Never write both for one lesson.
+2. **Pick the artifact.** A correction that code can check (a bug that came back, a banned pattern, a wrong value or format) becomes a check first: a test, lint rule, hook or validate step in the project that fails if the mistake returns, shown red then green. Build it as normal project work (routed like any code change), or list it as a proposed check in your report when it is outside the task. A text line is something a model can read and still skip; a check runs every time. A reusable how-to becomes a learned skill. A decision, plan or fact goes to `bossku remember` instead (see `bosskuai-continuous-learning`). Never write both for one lesson.
 3. **Compare first.** Run `bossku learn list`. Reach for the earliest step that fits:
    1. `patch` a learned skill that covers this class of work;
    2. `update` one with a `references/` file when the lesson is backing detail;
