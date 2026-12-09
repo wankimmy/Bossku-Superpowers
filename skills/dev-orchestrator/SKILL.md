@@ -55,7 +55,16 @@ Trivial or small work stays inline in this chat. Medium work (new behaviour acro
 2. Split into independent tasks. Budget up to four workers in a batch, subject to the running Orca version's capacity. Tasks touching the same files go to one worker, or run one after another.
 3. Start builders (mostly Codex). Same repo and no conflict: `--worktree current`. Parallel edits that could clash: `--worktree new-child --name <short>`.
 4. When a builder reports, start a reviewer from the **other vendor** with the diff and the brief. For Claude-only runs, start a separate Claude reviewer in a fresh context. Reviewer reports findings, and fixes go back to the builder with `send`.
-5. Coordinator checks the evidence and reports each task's outcome, evidence, and open items. Only the coordinator runs `bossku remember`, using verified decisions reported by workers. Follow the project's approval rules for commits, pushes, merges, and PRs.
+5. Coordinator checks the evidence and reports each task's outcome, evidence, and open items. Only the coordinator runs `bossku remember`, using verified decisions reported by workers. Follow the project's approval rules for commits, pushes, merges, and PRs. When two or more reviews come back, follow "Comparing reviews" below.
+
+## Comparing reviews
+
+A coordinator tends to favour the reviewer from its own model family: that review reads like its own reasoning and shares its blind spots. These rules hold that bias in check.
+
+- **Blind labels.** Before comparing, label the reviews "Reviewer A" and "Reviewer B" and remove model names and other signs of who wrote them. Real names return only in the final `Review:` line.
+- **Proof to drop a finding.** Drop a finding from any reviewer only with evidence: a command or test run with its output, or the quoted `file:line` that rules it out. "Looks fine", "not an issue" or "out of scope" without evidence keeps the finding open. The report lists each dropped finding with its evidence.
+- **Outside judge for disputes.** When reviewers still disagree after the coordinator's own check, or the coordinator shares a family with one side, send only the disputed findings (labelled A and B), the brief and the diff to a read-only judge from a third model family that did not build or review the change. The judge rules on each point with evidence under the same proof rule, and the coordinator checks that evidence before using it. No third family available, or the judge cannot run: the coordinator rules alone and writes "no outside judge" in the `Review:` line. Never decide by majority.
+- **Keep score.** After each multi-reviewer review or judge ruling, the coordinator appends one row per reviewer to `reviewer-scores.md` in the folder `bossku memory-path --project <root>` names: `| date | PR or task | reviewer (model, effort) | findings | confirmed | dropped with proof | judge wins/losses |`. A bug found later in code a reviewer passed adds a `missed:` row with the link. Every 20 reviews, or when asked, total the rows per model and tell the user if one reviewer is clearly behind; change routing only after the user agrees.
 
 ## Quota guard
 

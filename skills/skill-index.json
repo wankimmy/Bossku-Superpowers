@@ -1,6 +1,6 @@
 {
   "version": "2.1.0",
-  "fingerprint": "82fb64b487f0556a",
+  "fingerprint": "862080ac5a3e5bbe",
   "count": 680,
   "aliases": {
     "bosskuai-caveman": "bosskuai-token-saver",
@@ -31042,6 +31042,7 @@
         "role",
         "auto",
         "flow",
+        "comparing",
         "quota",
         "guard",
         "token",
