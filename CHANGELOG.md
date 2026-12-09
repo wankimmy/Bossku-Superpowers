@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.18.0 - Fair review comparison
+
+### Added
+
+- **Comparing reviews** in `dev-orchestrator`, so a coordinator does not favour the reviewer from its own model family:
+  - **Blind labels.** Reviews are compared as "Reviewer A" and "Reviewer B", with model names removed.
+  - **Proof to drop a finding.** A finding is dropped only with a command or test output, or the quoted `file:line` that rules it out.
+  - **Outside judge.** Disputes that stay open go to a read-only judge from a third model family, which must give evidence for each ruling.
+  - **Keep score.** Each review adds rows to `reviewer-scores.md` in the project memory folder. Missed bugs are logged, and the totals are reviewed every 20 reviews.
+
 ## v2.17.0 - Done means proven
 
 ### Added
