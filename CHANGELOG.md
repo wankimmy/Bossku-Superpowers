@@ -1,10 +1,18 @@
 # Changelog
 
-## Unreleased
+## v2.19.0 - Review discussion round and rule reload
 
 ### Added
 
+- **Discussion round** in `dev-orchestrator`: a P0-P2 finding only one reviewer reported goes back to both reviewers, who keep or drop it with evidence, before any judge.
+- **Same plain format.** Before one model sees another's finding (discussion round or judge), the coordinator rewrites both sides as claim, `file:line`, evidence and level, so no model can spot its own family by writing style.
+- **Same-family judge.** When no third model family can run, a fresh model from one side's family judges (never the model that wrote a side), marked "same-family judge". The judge rules on proof and a named best practice, and gives unprovable points to the user as an A/B question.
+- **Reviewing like a user** in `bosskuai-rigorous-code-review`: a table of every requirement in the linked issue against the diff, and hand testing as each role in a place that disturbs nobody, cleaned up after.
 - **Rule file reload notice.** The per-prompt hook (`bossku skill-hint`) tells a running Claude Code or Codex session when one of its instruction files (`CLAUDE.md`, `AGENTS.md`, or a file they import with an `@path` line) changed after the session loaded it, so the agent reads it again. Each change is announced once per session; state lives in `~/.bosskuai/rule-reload/` and is removed after 14 days.
+
+### Changed
+
+- **P2 is must fix** in `bosskuai-rigorous-code-review`: any P0, P1 or P2 on a line the change adds or edits means request changes; only P3 nits go with an approval.
 
 ## v2.18.0 - Fair review comparison
 

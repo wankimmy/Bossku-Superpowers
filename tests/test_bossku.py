@@ -622,7 +622,7 @@ class ValidateTests(unittest.TestCase):
 
     def test_package_version_matches_manifests(self):
         version = package_version(ROOT)
-        self.assertEqual(version, "2.18.0")
+        self.assertEqual(version, "2.19.0")
         self.assertEqual(bossku.__version__, version)
         errors = validate_plugin_manifests(ROOT)
         self.assertEqual(errors, [], msg="\n".join(errors))
