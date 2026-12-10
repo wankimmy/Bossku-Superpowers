@@ -226,6 +226,13 @@ def hook_output(payload_text: str, *, root: Path | None = None, home: Path | Non
             pass
     if states_rule(prompt):
         parts.append(prompt_reminder(project))
+    # Every prompt, typed or not: a rule file edited after this session loaded it is stale in its context.
+    try:
+        from bossku.rules_reload import changed_rule_notices
+
+        parts.extend(changed_rule_notices(payload, project, home=home, host=host))
+    except Exception:  # noqa: BLE001 - like the hint, never break the user's prompt
+        pass
     if not parts:
         return {}
     return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": "\n".join(parts)}}

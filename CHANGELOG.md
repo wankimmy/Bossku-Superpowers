@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Rule file reload notice.** The per-prompt hook (`bossku skill-hint`) tells a running Claude Code or Codex session when one of its instruction files (`CLAUDE.md`, `AGENTS.md`, or a file they import with an `@path` line) changed after the session loaded it, so the agent reads it again. Each change is announced once per session; state lives in `~/.bosskuai/rule-reload/` and is removed after 14 days.
+
 ## v2.18.0 - Fair review comparison
 
 ### Added
