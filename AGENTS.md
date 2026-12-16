@@ -52,7 +52,7 @@ Brainstorm ambiguous or architectural design. Bounded, clearly specified changes
 
 ## Loop engineering (always on)
 
-For fixes, CI, PRs, issues and multi-step work, keep the diff small (`minimal-fix`), follow denylists and no auto-push (`loop-constraints` defaults), cap retries (`loop-budget`) and verify with a real check (`loop-verifier`). Route CI → `ci-triage`, one PR → `bosskuai-pr-check`, backlog → `loop-triage`. `normal mode` disables Ponytail and loops.
+For fixes, CI, PRs, issues and multi-step work, keep the diff small (`minimal-fix`), follow denylists and never auto-push to main (`loop-constraints` defaults), cap retries (`loop-budget`) and verify with a real check (`loop-verifier`). Route CI → `ci-triage`, one PR → `bosskuai-pr-check`, backlog → `loop-triage`. `normal mode` disables Ponytail and loops.
 
 ## Clean up after the task (always on)
 
@@ -85,9 +85,19 @@ The security gate stays on in normal mode.
 After the last source edit, show `bossku review-packet` or `git diff` and review with `bosskuai-rigorous-code-review`. Check correctness, risk, tests and scope. Fix findings, rerun checks and show the final diff. End with `Review: CLEAN | FIXED <n> | OPEN <n>`.
 The Claude Code stop hook asks once for a post-edit diff and verdict (off: `BOSSKU_REVIEW_GATE=off`, diff only: `BOSSKU_REVIEW_LOOK=off`).
 
+## Proof rules (always on)
+
+- **Prove the safety fact.** Before calling a change safe, name the one fact that makes it safe and run code that fails if it is false. Otherwise write `unproven` (`bosskuai-codebase-analysis`).
+- **Never weaken a check to get green.** Removing, skipping or loosening a test, limit, lint rule or CI step is the user's call, by name, with a reason. `bossku review-packet` lists them as gate edits. A run with zero tests is a fail.
+- **Attack the premise.** When two fixes built on the same belief fail, test the belief before a third fix (`bosskuai-diagnose-loop`).
+- **Explain the number.** Report a speedup only with its limiter, runs, spread and proof the work ran (`bosskuai-performance-profiling`). Test prompts and skills blind against a control (`bosskuai-eval-driven-agent-improvement`).
+- **Reviews expire.** A verdict covers one patch. After a rebase or push, compare `git patch-id --verbatim`; every new head needs its own CI (`bosskuai-rigorous-code-review`).
+- **Log long runs.** Unattended work keeps a decision log, checked against what happened before handing back (`bosskuai-autonomous-loops`).
+- **Keep the recipe.** Use the project's `verify-<app>` skill when it has one. Offer to write one the second time you work out how to run and check the same app (`bosskuai-verify-recipe`).
+
 ## Risk pauses
 
-Ask before payments, auth, secrets, privacy, data loss or migrations. One-way doors (sending email, SMS or notifications to real people, publishing, deleting, paying) always get the user's look or a hard block; when removing user or production records, agents archive or soft-delete rather than hard-delete. Two-way doors can rely on automatic checks, and a throwaway prototype can skip most of them. Never stage or commit secrets (`.env`, `*.pem`, `*.key`, credentials). Push, merge and PRs need the user's go-ahead or an approved loop spec. If repo and notes leave a costly decision unresolved, ask 1–3 numbered questions (`1-yes/no  2-A/B`).
+Ask before payments, auth, secrets, privacy, data loss or migrations. One-way doors (sending email, SMS or notifications to real people, publishing, deleting, paying) always get the user's look or a hard block; when removing user or production records, agents archive or soft-delete rather than hard-delete. Two-way doors can rely on automatic checks, and a throwaway prototype can skip most of them. Never stage or commit secrets (`.env`, `*.pem`, `*.key`, credentials), and never print a whole environment or git config: read one value by name. Pushing to a PR branch is fine. A push to main, a merge, opening a PR and a release need the user's go-ahead or an approved loop spec. If repo and notes leave a costly decision unresolved, ask 1–3 numbered questions (`1-yes/no  2-A/B`).
 Ask every question or approval through the host's question popup (Claude Code `AskUserQuestion`, or the host's equivalent) with clear options, recommended first. Fall back to text only when the host has none. Status updates stay in text.
 Routine, reversible work needs no approval, even if a skill asks for it. Follow project conventions, state assumptions and verify.
 
@@ -105,12 +115,12 @@ Routine, reversible work needs no approval, even if a skill asks for it. Follow 
 
 ## Verification
 
-Recheck the request and diff, run relevant checks and state gaps. End with `VERIFIED_COMPLETE`, `PARTIALLY_COMPLETE`, `FAILED_VERIFICATION`, `BLOCKED` or `AWAITING_AUTHORIZATION` with evidence. `bossku evidence --transcript <path>` lists edits and checks.
+Recheck the request and diff, run relevant checks and state gaps: what failed or was skipped, what is unverified, and anything changed outside the request. End with `VERIFIED_COMPLETE`, `PARTIALLY_COMPLETE`, `FAILED_VERIFICATION`, `BLOCKED` or `AWAITING_AUTHORIZATION` with evidence. `bossku evidence --transcript <path>` lists edits and checks.
 
 - Done means proven. Before building, name the proof the deliverable needs, run on test data with real sends and payments off: UI, a screenshot plus every changed button and link clicked; a report, each number traced to its source; a deck, every slide rendered and looked at; an automation, one real run end to end with its output.
 - Use what you built the way a user would (`bosskuai-product-verification`). Green tests, type checks or CI do not prove the change does what was meant, and a test that restates the code proves nothing.
 - The builder never grades its own work: a fresh-context reviewer, another model family when one is available, checks it.
-- Every repeat correction becomes a check. When the user corrects a mistake made before, add a test, lint rule, hook or validate step that fails if it comes back, and show it red then green. A text rule or learned skill is the fallback for what code cannot check.
+- Every repeat correction becomes a check. When the user corrects a mistake made before, add a test, lint rule, hook or validate step that fails if it comes back, and show it red then green. Prefer a design or type that makes the mistake impossible; a text rule or learned skill is the fallback for what code cannot check (`bosskuai-learn`).
 
 - Run all tests in Docker via a project Compose service or `docker run --rm`. Keep test dependencies off the host. Clean test containers and volumes with `docker compose down -v`.
 - Browser tests use the owner's Microsoft Edge via Playwright `channel: 'msedge'`. Skip bundled browser downloads.

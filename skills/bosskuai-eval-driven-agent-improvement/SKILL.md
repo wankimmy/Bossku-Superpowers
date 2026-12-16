@@ -95,3 +95,19 @@ Model review section adapted in part from specialized/specialized-model-qa.md (a
 - **Post-task self-rating** (not a pass/fail gate): score accuracy, completeness, clarity, actionability, and conciseness from 1 to 5, scoring each axis separately rather than averaging first. Every score below 5 must cite concrete evidence (tool output, a missing case, a wrong library). "All 5s with no evidence" is self-congratulation. Judge only against what was asked (no penalty for unrequested scope), not personal taste, and do not re-argue earlier design decisions. Fix gaps that take seconds; flag the rest with the specific fix and expected score.
 
 Adapted in part from ECC skills/eval-harness and skills/agent-self-evaluation (affaan-m/ECC, MIT).
+
+## Blind test for a skill, prompt or rule
+
+Use it to answer "does this text make the agent better, or should it go?" Skip it for mechanical fixes.
+
+1. **Write the plan before any run, then freeze it:** the two versions, the tasks, the checks, the bar to pass, what you will do for each outcome, the spend cap, and when to stop. If no outcome changes what you do, do not run it. Changing the bar after the first paid run makes it a new test.
+2. **Always have a control** with the text removed, on the same task and model. Add one task where the text should change nothing, to catch over-triggering, and a few decoys: wrong answers that the grader must reject.
+3. **Hide the test.** The agent sees a normal user request in a normally named folder. No "eval", "test", "judge" or "score" in any name or prompt, and no mention of other runs.
+4. **Pilot the control once.** If it already passes everything, or nothing, pick other tasks.
+5. **Run each cell at least 3 times.** Grade with code first. If a judge is needed, use another model family, hide which version is which, swap the order on a second pass, and watch for "longer wins".
+6. **Read the transcripts.** Did the agent really open the text under test? Did the control see it through git history or another folder? Count every run that was started, the broken ones too.
+7. **Report** the median, the spread, the cost and the decision. A gap inside the spread is "no difference", and text that misses the bar is proposed for removal. The user decides on rules and shared skills. Security, privacy, permission and data-loss rules stay on their stated reason, because averages hide the rare bad run.
+
+Before testing a rule at all, ask whether code can enforce it. If so, build the check, see it fail on a real mistake, then propose removing the text it replaces. A safety rule keeps its text.
+
+Adapted from the pstack eval playbook and `no-prose` (cursor/plugins, MIT), and gstack `eval-plan` (garrytan/gstack, MIT).

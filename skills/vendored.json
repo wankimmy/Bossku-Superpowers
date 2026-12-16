@@ -130,6 +130,18 @@
       "marker": "(agency-agents, MIT)",
       "note": "rewritten as first-party skills or sections, each ending with an 'Adapted from' line"
     },
+    "pstack": {
+      "upstream": "cursor/plugins",
+      "last_synced": "2026-12-16",
+      "marker": "(cursor/plugins, MIT)",
+      "note": "pstack methods rewritten as first-party skills or sections; see docs/pstack-gstack-review.md"
+    },
+    "gstack": {
+      "upstream": "garrytan/gstack",
+      "last_synced": "2026-12-16",
+      "marker": "(garrytan/gstack, MIT)",
+      "note": "methods rewritten as first-party skills or sections; see docs/pstack-gstack-review.md"
+    },
     "mattpocock-skills": {
       "upstream": "mattpocock/skills",
       "last_synced": "2026-10-12",

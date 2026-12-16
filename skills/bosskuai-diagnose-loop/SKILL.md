@@ -20,3 +20,17 @@ Cover the whole surface before you conclude. People name a problem loosely: "the
 The full loop, ways to build a feedback loop, and the post-mortem questions: read `reference.md` in this folder.
 
 Shared bar: `../../references/checklists/engineering-quality-bar.md`.
+
+## When two fixes have failed: attack the premise
+
+Two failed fixes that rest on the same belief are evidence against the belief. Before a third fix:
+
+1. Write the belief as one sentence that can be false: "the retry fires before the lock is released".
+2. Find the cheapest observation that would come out differently if it were false, and make it. Look at where the failures fall, not only how many there are.
+3. If it is false, ask what the failures share that it did not predict, and start again from there. If it holds, the fix was wrong, not the belief.
+
+The request can carry the false belief too. "Add a retry" assumes the failure is temporary. "Make this page faster" assumes the page is the slow part. Check it against a log, a profile or a reproduced failure.
+
+A guard, retry, swallowed error or clamped value is a fix only when the state it handles is allowed to exist. Otherwise find what produced that state. If the deciding fact took a long dig, propose the cheap log line or metric that would have shown it at once.
+
+Adapted from the pstack principles on premises and root causes (cursor/plugins, MIT) and the gstack ethos (garrytan/gstack, MIT).

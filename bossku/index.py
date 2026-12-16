@@ -819,6 +819,65 @@ for _sid, _more in {
 }.items():
     CURATED_TRIGGERS.setdefault(_sid, []).extend(_more)
 
+# 2026-12-16 proof rules (adapted from pstack and gstack): each always-on rule in AGENTS.md names a skill, and these
+# are the words people use when they need it. tests/test_proof_rules.py holds the prompts.
+for _sid, _more in {
+    "bosskuai-verify-recipe": [
+        "verify skill", "verification skill", "verify recipe", "verification recipe", "feature map of the app",
+        "feature map for the app", "feature map of this app", "feature map for our",
+        "how to run and check this app", "prove the app works", "refresh the verify", "update the verification recipe",
+        "cara nak run dan check app",
+    ],
+    "bosskuai-codebase-analysis": [
+        "what could this break", "what could this change break", "what can this change break", "break somewhere else",
+        "blast radius of this", "is it safe to merge", "is this safe to merge", "safe to merge this", "prove it is safe",
+        "apa yang boleh rosak", "boleh rosak kalau", "selamat ke nak merge", "selamat tak kalau merge",
+    ],
+    "bosskuai-performance-profiling": [
+        "i benchmarked it", "my benchmark", "benchmark results", "report the speedup", "compare the speed of these two",
+        "review benchmark", "check benchmark",
+    ],
+    "bosskuai-diagnose-loop": [
+        "fixes already failed", "fixes failed", "second fix failed", "fix did not work again", "still fails after",
+        "dah fix dua kali", "dah dua kali fix",
+    ],
+    "bosskuai-eval-driven-agent-improvement": [
+        "blind a/b", "blind test the prompt", "blind test this skill", "does this skill help", "does this prompt help",
+        "rule in claude.md actually help", "rule in agents.md actually help", "makes the agent better",
+    ],
+    "bosskuai-autonomous-loops": [
+        "run this overnight", "keep working until done", "keep going until done", "log of your decisions",
+        "keep a decision log", "unattended run",
+    ],
+    "bosskuai-rigorous-code-review": [
+        "old review still valid", "review still valid", "approval still valid", "rebased the pr", "weakened the test",
+        "gate edits", "test was skipped to pass", "review tu masih valid",
+    ],
+    "bosskuai-github-workflow": ["pr is months old", "bring this pr up to date", "bring it up to date or close"],
+    "bosskuai-formal-check": [
+        "prove there is no race condition", "no race condition", "model check", "model checker", "tla+",
+        "formal verification", "formally verify", "property based test", "property-based test",
+    ],
+    "bosskuai-test-audit": [
+        "tests are useless", "useless tests", "low value tests", "duplicate tests", "duplicate or low value",
+        "audit the test suite", "which tests can we delete",
+        "test mana yang tak berguna",
+    ],
+    "bosskuai-integration-testing": [
+        "without live keys", "without real keys", "fake stripe", "stand-in for the api", "simulate the webhook",
+        "tanpa live key",
+    ],
+    "bosskuai-learn": [
+        "making the same mistake", "stop repeating this mistake", "stop repeating the same mistake",
+        "jangan ulang kesilapan",
+    ],
+    "bosskuai-handoff": ["catch me up on"],
+    "bosskuai-throwaway-prototype": ["build two versions", "two versions of this design", "try both designs", "pick the best version"],
+    "bosskuai-canary-watch": ["after deploy for errors", "monitor production after deploy", "watch the deploy"],
+    "bosskuai-ci-cd-pipelines": ["ci is too slow", "ci critical path"],
+}.items():
+    CURATED_TRIGGERS.setdefault(_sid, []).extend(_more)
+
 # High-confidence task boundaries. These live in the generated index so agents can
 # avoid a superficially related skill without adding text to every loaded prompt.
 CURATED_EXCLUSIONS: dict[str, list[str]] = {
@@ -828,6 +887,10 @@ CURATED_EXCLUSIONS: dict[str, list[str]] = {
         "marketing website", "marketing site", "studio website", "studio site", "brand website", "brand site",
         "launch website", "launch site", "campaign website", "campaign site", "awwwards",
     ],
+    # "Semak benchmark ni" (read as "review benchmark"): checking a number someone measured, not comparing agents.
+    "bosskuai-agent-benchmark-comparison": ["review benchmark betul"],
+    # Checking a state machine with a model checker is the tool's job; designing its rules stays here.
+    "bosskuai-business-logic-review": ["model check this", "tla+"],
     # Migrating away from Cypress is a Playwright task, not a Cypress one.
     "bosskuai-cypress": ["to playwright"],
     "ci-triage": [

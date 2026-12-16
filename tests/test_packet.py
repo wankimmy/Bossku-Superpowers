@@ -6,6 +6,7 @@ import json
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -441,10 +442,194 @@ class PacketTests(unittest.TestCase):
         self.assertIn("Diff:", text)
         self.assertIn("+FROM x", text)
 
+    # Gate edits: a check removed, silenced or loosened is listed as a fact for the reviewer, never judged here.
+    def test_a_removed_test_declaration_is_a_gate_edit(self):
+        self.commit(**{"tests/test_a.py": "def test_one():\n    assert 1\n\ndef test_two():\n    assert 2\n"})
+        write(self.root, "tests/test_a.py", "def test_two():\n    assert 2\n")
+        packet = build_packet(self.root)
+        self.assertEqual(packet["gate_edits"], [
+            {"path": "tests/test_a.py", "kind": "test removed", "text": "def test_one():"}])
+        self.assertIn("1 gate edit(s): a check was removed, silenced or loosened; restore it or say why it is right",
+                      packet["risk"])
+        text = render_packet(packet)
+        self.assertIn("Gate edits (judge each one):", text)
+        self.assertIn("- tests/test_a.py [test removed]: def test_one():", text)
+
+    def test_a_test_renamed_in_place_is_not_a_removal(self):
+        self.commit(**{"tests/test_a.py": "it('a', () => {\n  expect(1).toBe(1)\n})\n"})
+        write(self.root, "tests/test_a.py", "it('b', () => {\n  expect(1).toBe(1)\n})\n")
+        self.assertEqual(build_packet(self.root)["gate_edits"], [])
+
+    def test_a_test_moved_to_another_file_is_not_a_removal(self):
+        self.commit(**{"tests/test_a.py": "def test_x():\n    assert 1\n", "tests/test_b.py": ""})
+        write(self.root, "tests/test_a.py", "")
+        write(self.root, "tests/test_b.py", "def test_x():\n    assert 1\n")
+        self.assertEqual(build_packet(self.root)["gate_edits"], [])
+
+    def test_a_deleted_test_file_is_one_gate_edit(self):
+        self.commit(**{"tests/test_a.py": "def test_one():\n    pass\n\ndef test_two():\n    pass\n"})
+        (self.root / "tests" / "test_a.py").unlink()
+        self.assertEqual(build_packet(self.root)["gate_edits"], [
+            {"path": "tests/test_a.py", "kind": "test removed", "text": "file deleted"}])
+
+    def test_a_focused_test_is_a_gate_edit_but_only_in_a_test_file(self):
+        self.commit(**{"tests/a.spec.js": "describe('a', () => {})\n", "src/app.js": "x()\n"})
+        write(self.root, "tests/a.spec.js",
+              "describe('a', () => {})\ndescribe.only('b', () => {})\nfit('c', () => {})\n")
+        write(self.root, "src/app.js", "describe.only('z', () => {})\n")
+        self.assertEqual([(g["path"], g["kind"], g["text"]) for g in build_packet(self.root)["gate_edits"]], [
+            ("tests/a.spec.js", "test focused", "describe.only('b', () => {})"),
+            ("tests/a.spec.js", "test focused", "fit('c', () => {})"),
+        ])
+
+    def test_a_suppression_pragma_is_a_gate_edit_only_when_added(self):
+        self.commit(**{"a.py": "x = 1  # noqa\ny = 2\n", "tests/test_b.py": "def test_x():\n    pass\n"})
+        write(self.root, "a.py", "x = 1\ny = 2\n")   # removing a pragma is not a suppression
+        write(self.root, "tests/test_b.py", "def test_x():\n    # type: ignore\n    pass\n")
+        self.assertEqual([(g["path"], g["kind"], g["text"]) for g in build_packet(self.root)["gate_edits"]],
+                         [("tests/test_b.py", "check suppressed", "# type: ignore")])
+
+    def test_ci_weakening_is_a_gate_edit_only_where_a_check_runs(self):
+        self.commit(**{".github/workflows/ci.yml": "on: push\n", "deploy.sh": "make\n",
+                       "package.json": '{\n  "scripts": {\n    "test": "jest"\n  }\n}\n', "src/app.py": "x = 1\n"})
+        write(self.root, ".github/workflows/ci.yml",
+              "on: push\njobs:\n  a:\n    steps:\n      - run: pytest\n        continue-on-error: true\n")
+        write(self.root, "deploy.sh", "make\ngit commit --no-verify -m x\n")
+        write(self.root, "package.json", '{\n  "scripts": {\n    "test": "jest --passWithNoTests"\n  }\n}\n')
+        write(self.root, "src/app.py", "x = 1  # || true\n")
+        write(self.root, ".circleci/config.yml", "jobs:\n  t:\n    allow_failure: true\n")
+        self.assertEqual([(g["path"], g["kind"], g["text"]) for g in build_packet(self.root)["gate_edits"]], [
+            (".circleci/config.yml", "CI check weakened", "allow_failure: true"),
+            (".github/workflows/ci.yml", "CI check weakened", "continue-on-error: true"),
+            ("deploy.sh", "CI check weakened", "git commit --no-verify -m x"),
+            ("package.json", "CI check weakened", '"test": "jest --passWithNoTests"'),
+        ])
+
+    def test_a_relaxed_limit_is_a_gate_edit(self):
+        self.commit(**{"tests/test_a.py": "timeout = 5000\nmaxRetries = 2\nmin_score = 0.5\n"})
+        write(self.root, "tests/test_a.py", "timeout = 30000\nmaxRetries = 5\nmin_score = 0.1\n")
+        self.assertEqual([(g["path"], g["kind"], g["text"]) for g in build_packet(self.root)["gate_edits"]], [
+            ("tests/test_a.py", "limit relaxed", "timeout = 5000 -> timeout = 30000"),
+            ("tests/test_a.py", "limit relaxed", "maxRetries = 2 -> maxRetries = 5"),
+            ("tests/test_a.py", "limit relaxed", "min_score = 0.5 -> min_score = 0.1"),
+        ])
+
+    def test_a_limit_moved_the_hard_way_or_not_named_at_all_is_silent(self):
+        self.commit(**{"tests/test_a.py": "threshold = 0.5\ntimeout = 5000\ndeadline = 1\noutlines = 2\n"})
+        write(self.root, "tests/test_a.py", "threshold = 0.8\ntimeout = 100\ndeadline = 9\noutlines = 7\n")
+        self.assertEqual(build_packet(self.root)["gate_edits"], [])
+
+    def test_a_coverage_floor_lowered_in_a_config_file_is_a_gate_edit(self):
+        self.commit(**{"pyproject.toml": "[tool.coverage]\ncoverage = 95\n"})
+        write(self.root, "pyproject.toml", "[tool.coverage]\ncoverage = 50\n")
+        self.assertEqual([(g["path"], g["kind"], g["text"]) for g in build_packet(self.root)["gate_edits"]],
+                         [("pyproject.toml", "limit relaxed", "coverage = 95 -> coverage = 50")])
+
+    def test_a_swallowed_error_is_a_gate_edit(self):
+        self.commit(**{"a.js": "function f() {\n  run();\n}\n", "b.py": "def f():\n    run()\n",
+                       "c.rb": "def f\n  run\nend\n"})
+        write(self.root, "a.js",
+              "function f() {\n  try { run() } catch (e) {}\n  try { g() } catch (e) { report(e) }\n}\n")
+        write(self.root, "b.py", "def f():\n    try:\n        run()\n    except ValueError:\n        pass\n")
+        write(self.root, "c.rb", "def f\n  run\nrescue nil\nend\n")
+        self.assertEqual([(g["path"], g["kind"], g["text"]) for g in build_packet(self.root)["gate_edits"]], [
+            ("a.js", "error swallowed", "try { run() } catch (e) {}"),
+            ("b.py", "error swallowed", "except ValueError:"),
+            ("c.rb", "error swallowed", "rescue nil"),
+        ])
+
+    def test_a_test_only_branch_is_a_gate_edit_outside_infra_and_config(self):
+        self.commit(**{"a.py": "x = 1\n", "Dockerfile": "FROM x\n", "vite.config.ts": "export default {}\n"})
+        write(self.root, "a.py", "x = 1\nif process.env.CI:\n    x = 2\nnode_env = NODE_ENV == \"test\"\n")
+        write(self.root, "Dockerfile", "FROM x\nENV NODE_ENV === 'test'\n")
+        write(self.root, "vite.config.ts", "export default { ci: process.env.CI }\n")
+        self.assertEqual([(g["path"], g["kind"], g["text"]) for g in build_packet(self.root)["gate_edits"]], [
+            ("a.py", "test-only branch", "if process.env.CI:"),
+            ("a.py", "test-only branch", "node_env = NODE_ENV == \"test\""),
+        ])
+
+    def test_prose_files_are_never_scanned_for_gate_edits(self):
+        self.commit(**{"README.md": "a\n", "guide.mdx": "a\n", "notes.txt": "a\n", "doc.rst": "a\n"})
+        body = "never use eslint-disable, catch {} or process.env.CI here\n"
+        for rel in ("README.md", "guide.mdx", "notes.txt", "doc.rst"):
+            write(self.root, rel, "a\n" + body)
+        self.assertEqual(build_packet(self.root)["gate_edits"], [])
+
+    def test_a_secret_on_a_gate_edit_line_is_masked(self):
+        self.commit(**{"a.py": "x = 1\n"})
+        write(self.root, "a.py", f"x = 1  # noqa  {SECRET}\n")
+        packet = build_packet(self.root)
+        self.assertNotIn("sk-live-1234567890abcdef1234", json.dumps(packet))
+        self.assertEqual([g["kind"] for g in packet["gate_edits"]], ["check suppressed"])
+        self.assertIn("[REDACTED]", packet["gate_edits"][0]["text"])
+
+    def test_gate_edits_stop_at_forty_and_the_count_stays_full(self):
+        self.commit(**{"README.md": "a\n"})
+        write(self.root, "src/many.py", "".join(f"x{i} = 1  # noqa\n" for i in range(50)))
+        packet = build_packet(self.root)
+        self.assertEqual(len(packet["gate_edits"]), 40)
+        self.assertEqual(packet["gate_edits_more"], 10)
+        self.assertIn("50 gate edit(s): a check was removed, silenced or loosened; restore it or say why it is right",
+                      packet["risk"])
+        self.assertIn("- ...and 10 more", render_packet(packet))
+
+    def test_a_gate_edit_survives_the_size_cut(self):
+        self.commit(**{"aa.txt": "x\n"})
+        write(self.root, "aa.txt", "".join(f"added line {i}\n" for i in range(200)))
+        write(self.root, "zz.py", "x = 1  # noqa\n")
+        packet = build_packet(self.root, max_diff_bytes=200)
+        self.assertNotIn("zz.py", packet["diff"])
+        self.assertEqual([(g["path"], g["kind"]) for g in packet["gate_edits"]],
+                         [("zz.py", "check suppressed")])
+
+    def test_odd_diffs_do_not_raise(self):
+        self.commit(**{"tests/crlf.js": "it('a', () => {})\r\n", "nonl.py": "x = 1",
+                       "tests/test_r.py": "def test_r():\n    pass\n", "blob.bin": "old\n"})
+        write(self.root, "tests/crlf.js", "it.only('a', () => {})\r\n")
+        write(self.root, "nonl.py", "x = 1  # noqa")
+        git(self.root, "mv", "tests/test_r.py", "tests/test_renamed.py")
+        (self.root / "blob.bin").write_bytes(b"\x00\x01new")
+        packet = build_packet(self.root)
+        self.assertEqual([(g["path"], g["kind"]) for g in packet["gate_edits"]],
+                         [("nonl.py", "check suppressed"), ("tests/crlf.js", "test focused")])
+
+    def test_the_empty_and_error_packets_have_no_gate_edits(self):
+        self.assertEqual(build_packet(self.root)["gate_edits"], [])
+        with tempfile.TemporaryDirectory() as other:
+            packet = build_packet(Path(other))
+        self.assertFalse(packet["git"])
+        self.assertEqual(packet["gate_edits"], [])
+
+    def test_a_very_long_line_is_scanned_quickly(self):
+        self.commit(**{"a.py": "x = 1\n"})
+        line = "catch (e) { " * 14000 + "it( " * 6000 + "test(" * 2000 + "# noqa " * 1000
+        self.assertGreater(len(line), 200_000)
+        write(self.root, "a.py", "x = 1\n" + line + "\n")
+        started = time.monotonic()
+        build_packet(self.root)
+        self.assertLess(time.monotonic() - started, 2)
+
     def test_render_of_a_repo_with_no_commit_and_no_files_says_nothing_to_review(self):
         text = render_packet(build_packet(self.root))
         self.assertTrue(text.startswith("Nothing to review"))
         self.assertEqual(len(text.splitlines()), 1)
+
+    def test_a_test_switched_to_skip_is_a_skip_marker_and_not_also_a_removal(self):
+        self.commit(**{"tests__a.test.js": "it('adds', () => {});\nit('subtracts', () => {});\n"})
+        write(self.root, "tests/a.test.js", "it.skip('adds', () => {});\nxit('subtracts', () => {});\n")
+        packet = build_packet(self.root)
+        self.assertEqual(len(packet["skip_markers"]), 2)
+        self.assertEqual(packet["gate_edits"], [])
+
+    def test_a_skip_next_to_a_real_removal_lists_only_the_removal(self):
+        self.commit(**{"tests__a.test.js": "it('skip me', () => {})\nit('remove me', () => {})\n"})
+        write(self.root, "tests/a.test.js", "it.skip('skip me', () => {})\n")
+        self.assertEqual([g["text"] for g in build_packet(self.root)["gate_edits"]], ["it('remove me', () => {})"])
+
+    def test_a_relaxed_limit_is_found_among_many_lines_of_the_same_shape(self):
+        self.commit(**{"tests__test_a.py": "timeout = 1\n"})
+        write(self.root, "tests/test_a.py", "timeout = 0\n" * 4 + "timeout = 2\n")
+        self.assertEqual([g["text"] for g in build_packet(self.root)["gate_edits"]], ["timeout = 1 -> timeout = 2"])
 
 
 if __name__ == "__main__":

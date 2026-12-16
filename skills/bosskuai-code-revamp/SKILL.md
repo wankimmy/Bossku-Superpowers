@@ -29,3 +29,9 @@ When new code must match a hand-written codebase, extract its unwritten rules fi
 - Before writing code, name the exemplar you follow and the DONTs you avoid. Reuse the exemplar's structure, not its bugs; flag defects instead of copying them. Ask before adding any enforcing hook.
 
 Adapted in part from ECC skills/inherit-legacy-style (affaan-m/ECC, MIT).
+
+## Is shared code worth extracting?
+
+Look for an existing helper first. Extract only with at least two real callers you opened (`file:line` each) that mean the same thing and will change together. Count lines removed minus lines added, tests and imports included. If the saving is small or the cases only look alike, leave the copies. Report the best three, not every match.
+
+Adapted from gstack `deslop-shared-libs` (garrytan/gstack, MIT).

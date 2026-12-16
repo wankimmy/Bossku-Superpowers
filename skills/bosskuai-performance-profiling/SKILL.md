@@ -32,3 +32,23 @@ Shared bar: `../../references/checklists/engineering-quality-bar.md`.
 - Do not hide stale data behind fast cache hits, drop validation for speed, or claim millisecond behaviour from client labels without measurement.
 
 Adapted in part from ECC skills/benchmark, skills/benchmark-optimization-loop and skills/latency-critical-systems (affaan-m/ECC, MIT).
+
+## Check the number before you report it
+
+For any speedup, slowdown or library comparison you measured. Write the sentence you want to ship first ("export is 30% faster at p50 on 60k rows"), then try to break it:
+
+1. **What limits it?** Name the resource or code path from a profile, not from reading code. If a change did nothing, the limiter says why. Check that the load generator was not the limit.
+2. **Was each side set up like production?** Release build, same data, same versions, pools and indexes in place. One side on defaults compares settings, not code, so pick no winner.
+3. **Is it possible?** Removing a step that takes 10% of the time cannot make the run 2x faster. A result past the limit measured a cache, an error or nothing.
+4. **Did it fail?** Count errors and check the output. Failures are often fast.
+5. **Does it repeat?** At least 5 runs on each side, alternating A, B, A, B. Report the median and the range. A gap smaller than the spread is "no measurable difference".
+6. **Does it matter?** Show it as a share of what the user waits for.
+7. **Did the work happen?** Confirm rows written, bytes read, request received, inside the timed part.
+
+A rough figure the user asked for may be one run: still check 4 and 7, and say it is one run. Lead with the verdict (faster, slower, no measurable difference, inconclusive), then the number, unit, runs, range and limiter. If the limiter is unknown, or 4 or 7 was not checked, the verdict is inconclusive.
+
+**Given a profile, trace or heap dump that already exists,** treat it as a fixed dataset. Load it into something you can query, walk from the widest frames (or the leaked object's retainers) to a `file:line`, and say the cause is the strongest reading of that capture until a second capture confirms it.
+
+Try fixes cheapest first: stop doing it, do it once, do it less often, do it later, do it at the same time as other work, then make it faster.
+
+Adapted from pstack `benchmark-checklist` and its perf and trace playbooks (cursor/plugins, MIT).

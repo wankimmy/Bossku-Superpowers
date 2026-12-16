@@ -214,3 +214,17 @@ The orchestrator contract (`agents/orchestrator.md`, Autonomous run flow) drives
 | Autonomous Loops (upstream) | affaan-m/ECC | `skills/autonomous-loops/` |
 
 Unattended-loop guardrails adapted in part from engineering/engineering-autonomous-optimization-architect.md and specialized/automation-governance-architect.md (agency-agents, MIT).
+
+## Decision log for long or unattended runs
+
+Use it when the user steps away ("run this overnight", "keep going until done"). They must be able to come back and trust the result without reading the chat.
+
+- Keep one tab-separated file, `.bossku/runs/<task>.tsv`, out of git unless the reviewer needs it: `time`, `phase`, `decision`, `why`, `evidence`, `result`. Plain words. Evidence is a pointer (commit, `file:line`, log or screenshot path), never a paragraph. No secrets or personal data.
+- Log choices, finished units with their check result, reverts with the trigger, blockers, and any change to a check. Not every command.
+- Append only. A wrong row gets a new row that corrects it.
+- State the exit condition as something a command can answer before the first step, and never loosen it to finish. A plateau means change the approach. A real dead end is reported, not spun on.
+- The user's pauses still apply. Being away is not approval for a push, deploy, delete, payment or message. Queue those and carry on with the rest.
+- **Audit before handing back.** Compare each row with what really happened in the session: does the evidence open, and does it show what the row claims? Add missing turns. Then have a fresh reviewer, another model family when available, read the log for weak evidence and skipped checks.
+- Hand back with: what waits on the user first, what was done, what failed or was dropped, the log path, and the reviewer's flags.
+
+Adapted from pstack `show-me-your-work`, `figure-it-out` and the autonomous-run playbook (cursor/plugins, MIT).

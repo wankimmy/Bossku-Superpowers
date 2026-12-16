@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bossku Superpowers: skills tell your agent what to do, Bossku checks that it did</title>
-<meta name="description" content="Free, open source layer for Claude Code, Codex, Cursor, OpenCode and OMP. Hooks refuse destructive commands, ask before a push, send the agent back to run a check after editing code, and show your saved notes when the next session starts.">
+<meta name="description" content="Free, open source layer for Claude Code, Codex, Cursor, OpenCode and OMP. Hooks refuse destructive commands, ask before a push to main, send the agent back to run a check after editing code, and show your saved notes when the next session starts.">
 <link rel="canonical" href="https://wankimmy.github.io/Bossku-Superpowers/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Bossku Superpowers">
@@ -53,14 +53,14 @@
         <span class="line"><span><em>Bossku checks</em></span></span>
         <span class="line"><span><em>that it did.</em></span></span>
       </h1>
-      <p class="hero__lead">Hooks that refuse destructive commands, ask before a push, send the agent back when it edited code and ran no check after, and show your saved notes when the next session starts. Strongest in Claude Code; Codex, Cursor, OpenCode and OMP get the skills and part of the hooks.</p>
+      <p class="hero__lead">Hooks that refuse destructive commands, ask before a push to main, send the agent back when it edited code and ran no check after, and show your saved notes when the next session starts. Strongest in Claude Code; Codex, Cursor, OpenCode and OMP get the skills and part of the hooks.</p>
       <div class="hero__cta">
         <a class="btn btn--solid" href="#install">Install it</a>
         <a class="btn" href="#proof">See the numbers</a>
       </div>
     </div>
     <div class="hero__globe globe" data-globe="hero" data-skill="bosskuai-taste">
-      <p class="globe__key">Each dot is one skill: <b>258 listed</b>, 416 more in a library that <code>bossku skills find</code> searches. The lit one is <code>bosskuai-taste</code>, the skill Bossku picks for websites.</p>
+      <p class="globe__key">Each dot is one skill: <b>264 listed</b>, 419 more in a library that <code>bossku skills find</code> searches. The lit one is <code>bosskuai-taste</code>, the skill Bossku picks for websites.</p>
       <div class="globe__stage">
         <canvas aria-hidden="true"></canvas>
         <figure class="stamp hero__stamp" aria-label="The three lines Bossku asks every answer to open with">
@@ -135,7 +135,7 @@ Memory: <span class="v">yes</span></code></pre>
         <ol class="flow__steps">
           <li><b>You ask.</b> Your request goes to your coding agent. A hook may add a short note first, such as a skill suggestion.</li>
           <li><b>Skill hint.</b> A prompt hook names up to three fitting skills when the request clearly matches.</li>
-          <li><b>Guard.</b> Each shell command the agent runs is checked against fixed lists: commands like <code>git reset --hard</code> are refused, and a <code>git push</code> or production deploy waits for your yes. A push hidden inside a script is not seen.</li>
+          <li><b>Guard.</b> Each shell command the agent runs is checked against fixed lists: commands like <code>git reset --hard</code> are refused, and a push to main or production deploy waits for your yes. A push hidden inside a script is not seen.</li>
           <li><b>Stop gate.</b> If the agent edited code and ran no test, lint, build or run after its last edit, it is sent back once. A change to code or infra also needs a security verdict line.</li>
           <li><b>Notes.</b> Rules the agent saved as notes are shown at the start of the next session, newest first, up to about 1,300 characters.</li>
         </ol>
@@ -210,7 +210,7 @@ Memory: yes</code></pre>
           <h3 class="vh">Agent action: git push</h3>
           <p class="term__run">git push origin main</p>
           <p class="term__gate term__gate--ask"><span>Asks you first</span></p>
-          <p class="term__why">In Claude Code the push waits for your yes. The same goes for a PR merge, <code>npm publish</code>, <code>vercel --prod</code>, <code>terraform destroy</code> and similar. A push hidden inside a script is not seen. Claude Code's own permission rules can do this too; Bossku ships the rule set ready-made, and its ask still shows when you have allowed commands broadly. Codex and OpenCode 1 refuse instead of asking.</p>
+          <p class="term__why">In Claude Code a push to main waits for your yes. A push to a PR branch just runs. The same goes for a PR merge, <code>npm publish</code>, <code>vercel --prod</code>, <code>terraform destroy</code> and similar. A push hidden inside a script is not seen. Claude Code's own permission rules can do this too; Bossku ships the rule set ready-made, and its ask still shows when you have allowed commands broadly. Codex and OpenCode 1 refuse instead of asking.</p>
         </article>
         <article class="term__panel" id="t-reset">
           <h3 class="vh">Agent action: git reset --hard</h3>
@@ -245,7 +245,7 @@ Memory: yes</code></pre>
       <tbody>
         <tr><th scope="row">Skills</th><td>Loads a skill when its description fits the request.</td><td>670+ skills, most vendored or adapted from other open-source packs, and a hook that checks every prompt and names fitting skills when the match is clear.</td></tr>
         <tr><th scope="row">Memory</th><td><code>CLAUDE.md</code> files and its own auto memory.</td><td>Notes per project shown at session start, optional Obsidian sync, and auto-learn. Not benchmarked against the native memory.</td></tr>
-        <tr><th scope="row">Ask before push</th><td>Permission rules can allow, ask or deny a command by its pattern.</td><td>A ready-made rule set. Cursor and OpenCode 2 ask too; Codex and OpenCode 1 refuse and hand the command to you.</td></tr>
+        <tr><th scope="row">Ask before a push to main</th><td>Permission rules can allow, ask or deny a command by its pattern.</td><td>A ready-made rule set. Cursor and OpenCode 2 ask too; Codex and OpenCode 1 refuse and hand the command to you.</td></tr>
         <tr><th scope="row">Run your code</th><td>Gives you Stop hooks to write your own check.</td><td>The check itself: one push back if code changed and no check ran after the last edit.</td></tr>
         <tr><th scope="row">Subagents</th><td>Supported natively.</td><td>Seven written contracts: copied as they are for Claude Code, rewritten for Codex, Cursor, OpenCode and Devin.</td></tr>
       </tbody>

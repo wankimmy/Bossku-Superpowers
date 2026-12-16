@@ -56,3 +56,12 @@ Next:
 
 - `../../references/checklists/ratchet-loop-checklist.md`
 - `../../references/checklists/engineering-quality-bar.md`
+
+## Before and during a long climb
+
+- **Prove the measure first.** Run it on a case that shows the complaint and on an easy one. If it cannot tell them apart, fix the measure, then freeze it. Have it print the error count and the amount of work done.
+- **Set the stop rule as a target plus a minimum number of tries,** so one lucky run does not end it.
+- **Name the mechanism** in each idea ("load X after first paint because it blocks it"), not "try caching".
+- **On a plateau,** change the kind of idea, combine near misses or read the source again before you stop. Never lower the target to finish. Revert a win that breaks behaviour.
+
+Adapted from the pstack hillclimb playbook (cursor/plugins, MIT).

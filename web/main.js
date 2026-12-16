@@ -5,8 +5,8 @@
   const gsap = window.gsap;
   const still = () => motion.matches || !gsap;
 
-  // ---------- The skill globe: one dot per skill (258 listed, 416 in the library) ----------
-  const TOTAL = 674, LISTED = 258;
+  // ---------- The skill globe: one dot per skill (264 listed, 419 in the library) ----------
+  const TOTAL = 683, LISTED = 264;
   const hash = (s) => { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
   const golden = Math.PI * (3 - Math.sqrt(5));
   const POINTS = Array.from({ length: TOTAL }, (_, i) => {

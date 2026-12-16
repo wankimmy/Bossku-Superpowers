@@ -533,9 +533,16 @@ def skill_has_task_evidence(row: dict, task: str, data: dict) -> bool:
     text = routing_context(task)
     strong = bool(_TASK_ACTION.search(text) or _TASK_DEFECT.search(text)
                   or re.search(r"(?:^|\bplease\s+|\byou\s+)read\b", text))
-    if not (strong or _TASK_SOFT.search(text)):
-        return False
     sid = row['skill_id']
+    # A whole curated phrase ("what could this change break") is a request even with no task verb in it.
+    whole = [p for p in row.get('matched_triggers', ()) if len(p.split()) >= 3 and p in CURATED_TRIGGERS.get(sid, ())]
+    negated = [p for p in whole if re.search(
+        r"\b(?:do not|don't|dont|never|no need to|tak payah|tak perlu)\s+" + re.escape(p), text)]
+    if whole and len(negated) == len(whole):
+        return False
+    asked = bool(whole)
+    if not (strong or asked or _TASK_SOFT.search(text)):
+        return False
 
     def subject(term: str) -> bool:
         return not (term in _GENERIC_CONCERN or _TASK_ACTION.fullmatch(term)
@@ -745,8 +752,12 @@ def select_skill_stack(
                     "re-route when the task changes. Selection does not invoke tools or authorize side effects."}
 
 
+_PHRASE_END = tuple(" ,.;:!?)")   # "is the review still valid?" holds the phrase as much as the same words without the mark
+
+
 def _contains(haystack: str, phrase: str) -> bool:
-    return f" {phrase} " in haystack
+    head = f" {phrase}"
+    return head in haystack and any(head + end in haystack for end in _PHRASE_END)
 
 
 @lru_cache(maxsize=None)   # the default 128 slots never hit: one lookup touches every skill

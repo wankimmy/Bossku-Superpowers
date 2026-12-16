@@ -17,6 +17,10 @@ docker run --rm --mount "type=bind,source=${PWD},target=/repo,readonly" -w /repo
   'python3 -m bossku validate --root . && python3 -m unittest discover -s tests -v'
 ```
 
+On Windows the whole suite is slow over a bind mount. Export the working tree the way git would commit it (LF line endings) to a tar file with `git archive`, unpack it inside the container and run it there: about five minutes.
+
+A hook must answer its host at once: see [Hooks answer at once](hooks/README.md#hooks-answer-at-once).
+
 ## Packs and hooks
 
 See [vendored packs](skills/vendored.json), [credits](docs/third-party.md) and the [task routing table](docs/routing.md). The CLI and prompt hint already apply routing.

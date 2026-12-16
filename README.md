@@ -15,7 +15,7 @@ Free and open source ([MIT](LICENSE)). Works with **Claude Code, Codex, Cursor, 
 ## Why Bossku
 
 1. **It checks the work.** If the agent changed code and never ran a test, lint, build or the code itself, Bossku sends it back once.
-2. **It stops costly mistakes.** `git reset --hard`, a plain force push, `rm -rf ~` and similar are refused. `git push`, a PR merge, `npm publish` and deploys wait for your yes.
+2. **It stops costly mistakes.** `git reset --hard`, a plain force push, `rm -rf ~` and similar are refused. A push to main, a PR merge, `npm publish` and deploys wait for your yes. A push to a PR branch just runs.
 3. **It remembers your rules.** The agent saves the rules and decisions you give as notes. The next session starts with the newest ones. After 50 tool calls with nothing saved, the agent is asked to turn useful lessons into small skills.
 4. **One install, all your tools.** The same skills go to Claude Code, Codex, Cursor, OpenCode and OMP.
 5. **Tested in public.** We publish the numbers, including where Bossku does not win.
@@ -67,7 +67,7 @@ Bossku builds on what Claude Code already has. Here is what is built in and what
 |---|---|---|
 | Skills | Loads a skill when its description fits | 670+ skills (most from other open-source packs, credited), plus a hint that names the right ones |
 | Memory | `CLAUDE.md` files and its own auto memory | Notes per project shown at session start, Obsidian sync, auto-learn |
-| Ask before push | Permission rules you write yourself | A ready-made rule set, also for Cursor, Codex and OpenCode |
+| Ask before a push to main | Permission rules you write yourself | A ready-made rule set, also for Cursor, Codex and OpenCode |
 | Run your code | Stop hooks you write yourself | The check itself: one push back if code changed and nothing ran after |
 | Subagents | Supported | Seven ready role contracts, also for Codex, Cursor, OpenCode and Devin |
 
@@ -94,7 +94,7 @@ You need **Python 3.11+** and **Git**.
 |---|---|
 | The run-your-code check | `BOSSKU_STOP_GATE=off` |
 | The self-review check | `BOSSKU_REVIEW_GATE=off` |
-| Ask-before-push (for an approved autonomous loop) | `BOSSKU_GUARD_ASK=off` |
+| Guard questions (for an approved autonomous loop) | `BOSSKU_GUARD_ASK=off` |
 | Auto-learn | `BOSSKU_AUTO_LEARN=off` |
 | Reading Codex's session files | `BOSSKU_RESUME=off` |
 | Most safety gates | `bossku install --no-harness`; the Python verify gate stays, so also set `BOSSKU_VERIFY_GATE=0` |
@@ -106,7 +106,7 @@ Every hook and its switch: [`hooks/`](hooks/README.md). Other switches are in [A
 ### More choices
 
 - **Where are my notes?** In `.bossku/memory` inside the project, unless you chose Obsidian.
-- **Want more skills listed?** A first install lists 28 (`--profile lean`). Use `--profile core` for a small set, `--profile engineering` for all but marketing, or `--profile full` for all 258 listable skills. The other 416 sit in a library that `bossku skills find` searches.
+- **Want more skills listed?** A first install lists 29 (`--profile lean`). Use `--profile core` for a small set, `--profile engineering` for all but marketing, or `--profile full` for all 264 listable skills. The other 419 sit in a library that `bossku skills find` searches.
 - **Claude Code cutting skill descriptions?** On the full profile, `bossku doctor` warns you, and `bossku install --fit-skill-list` fixes it ([details](docs/installation.md#skill-list-budget-claude-code)).
 - **Other tools?** Setup for [Claude Code](docs/installation.md#claude-code), [Cursor](docs/installation.md#cursor), [Codex](docs/installation.md#codex), [OpenCode](docs/installation.md#opencode), [OMP](docs/installation.md#omp) or [portable mode](docs/installation.md#portable-mode-cloudshared-repos).
 
@@ -114,9 +114,9 @@ Every hook and its switch: [`hooks/`](hooks/README.md). Other switches are in [A
 
 | Part | What it is |
 |---|---|
-| **670+ skills** | Short checklists for engineering, product, design, security, marketing and founder work: 258 listable, 416 in a searchable library |
+| **670+ skills** | Short checklists for engineering, product, design, security, marketing and founder work: 264 listable, 419 in a searchable library |
 | **Helper hooks** | Name the right skills for your request, and show your newest notes when a Claude Code session starts |
-| **Safety gates** | Refuse destructive commands, ask before push, merge, publish or deploy, check the syntax of written files, and send the agent back if it never ran its code. [Details](hooks/README.md) |
+| **Safety gates** | Refuse destructive commands, ask before a push to main, merge, publish or deploy, check the syntax of written files, and send the agent back if it never ran its code. [Details](hooks/README.md) |
 | **Subagents** | Seven roles: orchestrator, researcher, planner, designer, executor, auditor, final-reviewer |
 | **Resume** | When Codex hits its usage limit, open Claude Code in the same folder and say "continue". Only thread ids and times are kept, in `~/.bosskuai/resume-state.json` |
 | **Tools** | Optional programs like Headroom, Graft and MarkItDown. Installed only when you say yes |

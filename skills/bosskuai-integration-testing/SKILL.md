@@ -122,3 +122,16 @@ Gaps identified:
 - `../../references/checklists/coding-best-practices-checklist.md`
 - `../../references/checklists/api-design-checklist.md`
 - `../../references/checklists/engineering-quality-bar.md`
+
+## Local stand-in for an outside service
+
+To test payments, webhooks, OAuth, email or another API without live keys:
+
+1. **Use what exists first:** the provider's own simulator or sandbox (Stripe CLI, `stripe-mock`, LocalStack, Mailpit), then a mock driven by its published spec (Prism, WireMock), then recorded replies with secrets and personal data removed. Write a small local HTTP fake only for what is left, such as signed webhooks, duplicates or forced errors.
+2. **Fail closed.** The client takes its base URL from config, and the test run refuses any host that is not `127.0.0.1` or `localhost`, and any key that looks live (`sk_live_`). Block other outgoing traffic for the run.
+3. **Be strict.** The fake rejects an unknown route or a request that does not match the contract. A fake that says yes to everything proves nothing.
+4. **Test the nasty cases:** bad signature, the same event twice, events out of order, 429 with `Retry-After`, a timeout after the provider has acted.
+5. **Prove it was used.** Assert that the fake received the expected requests and had none it did not recognise. Assert outcomes (charged once, one mail sent), not internal calls.
+6. **Say what it does not prove:** hosted sign-in and 3-D Secure pages, real limits, and changes on the provider's side. Those need one small sandbox check.
+
+Adapted from gstack `digital-twin` (garrytan/gstack, MIT).

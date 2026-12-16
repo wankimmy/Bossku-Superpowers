@@ -45,6 +45,10 @@ notice that follows is the standard MIT text and applies to each of them separat
   Copyright (c) 2025-2026 Cloudflare, Inc.
 - greptile (adapted, first-party) (https://github.com/greptileai/skills)
   Copyright (c) 2026 Greptile AI
+- pstack (adapted, first-party) (https://github.com/cursor/plugins/tree/main/pstack)
+  Copyright (c) 2026 Lauren Tan
+- gstack (adapted, first-party) (https://github.com/garrytan/gstack)
+  Copyright (c) 2026 Garry Tan
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
 documentation files (the "Software"), to deal in the Software without restriction, including without limitation

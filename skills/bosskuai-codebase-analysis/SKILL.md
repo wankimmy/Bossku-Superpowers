@@ -46,3 +46,16 @@ Drift checks adapted in part from specialized/specialized-codebase-archaeologist
 **Inventorying an unfamiliar or legacy repo**: tag each file as own code, embedded third-party code (find it by directory names, headers, license files, version markers), or build artifact; note committed artifacts and duplicated wrappers or outdated vendored copies. Label each module core, extract/merge, rebuild, or deprecate. Start with 1-2 files per module on huge repos, then go deeper only on modules flagged for refactoring.
 
 Adapted in part from ECC skills/change-impact and skills/repo-scan (affaan-m/ECC, MIT). The repo-scan ECC skill is only an installer pointer for an external tool; nothing from it is installed here.
+
+## Prove the safety fact
+
+Use this for "what could this break", "is this safe to merge", and any small diff you do not trust. Listing callers is the easy half. The breakage that matters is the kind a search does not show.
+
+1. **Find the one fact the change is safe because of**, such as "this call only drops expired rows". Most risky cases clear at once if it holds, so spend the time there.
+2. **Look where search stops:** the source of the library version you run, the order things happen in (teardown, queue, transaction commit), and other readers of the same data (API clients, reports, jobs, another language).
+3. **Prove it by running the real code.** Write a small script or test that calls the function you worry about and fails loudly when the fact is false. Make it fail once on purpose.
+4. **Say how far the proof went:** said so, pointed at the line, walked the failure by hand, ran it, or reproduced it in the running app. Below "ran it", write `unproven`.
+
+Report: what changes (including the part the diff does not say), the fact and its proof, risks with `file:line`, likelihood, cost and how to check, what you cleared and why, and the cheapest check to run before merging.
+
+Adapted from pstack `blast-radius` (cursor/plugins, MIT).

@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Proof rules** in `AGENTS.md`, always on, each pointing to the skill or check behind it: prove the safety fact, never weaken a check to get green, attack the premise after two failed fixes, explain the number, reviews expire with the patch, log long runs, keep the project's recipe. Adapted from pstack and gstack; the full comparison is in [docs/pstack-gstack-review.md](docs/pstack-gstack-review.md).
+- **Gate edits in `bossku review-packet`.** The packet lists every uncommitted edit that removes or focuses a test, silences a checker, weakens a CI step, relaxes a limit, swallows an error or adds a test-only branch, so the reviewer judges each one.
+- **Three skills:** `bosskuai-verify-recipe` (a project's own run-and-prove skill and feature map), `bosskuai-test-audit` and `bosskuai-formal-check`. All three are library-only, so they add nothing to the session listing.
+- New sections in 13 skills, among them blind prompt tests, benchmark checks, decision logs, local stand-ins for outside services, and fixing a repeated mistake at its root.
+- The command guard denies four more git commands that remove history for good (listed in `hooks/README.md`).
+- Tests that fail on hidden direction or tag characters in skill text, and on a `bossku` command that does not exist.
+
+### Changed
+
+- **Guard: a push to a PR branch runs without a question.** A push to main (or the remote's default branch) shows a confirm card. So does every push that cannot be fully verified: a tag, a deleted branch, several branches, another remote or address, push settings in the repository, or a line with anything but an optional `cd`, ordinary git commands and the push, joined by `&&`. Plain `--force` is still refused.
+- **Guard: the card also shows in bypass mode.** `bossku install` and `bossku update` add `permissions.ask` rules for pushes to main and master, tag pushes and branch deletes, because Claude Code promises a prompt there only for such rules. A push that needs the card but would not get it is sent back to be spelled out.
+- **Guard: the shared test container can be cleaned up.** `docker stop`, `docker kill` and `docker rm -f` pass when every name is a `<project>-check` one. Volumes hold data and stay protected.
+
+### Fixed
+
+- **"Stop hook failed: hook timed out after 20s" in Codex.** Every hook now answers its host at once:
+  - A hook stops reading when the message is complete. It used to wait for the host to close the pipe, so a host that kept it open held all our hooks (Claude Code, Codex and Cursor) until it killed them.
+  - The notes sync runs as a separate process, one at a time, for at most 120 seconds. A slow or offline vault can no longer hold the agent, and a sync that is stopped never leaves half a note. `bossku doctor` reports a sync that failed or ran out of time.
+  - An older copy of the sync entry that differs only in its label is folded into ours on the next install or update.
+  - `tests/test_hooks_answer.py` runs every hook with the pipe left open and fails if one does not answer within 8 seconds.
+- The skill counts in the docs and on the site were out of date. A test now compares them with the repo.
+- **Skill routing missed a phrase before a comma, full stop or question mark** ("is the old review still valid?"). It now matches.
+- The prompt hint stayed silent when a request held a full trigger phrase but no task verb ("what could this change break").
+
 ## v2.19.0 - Review discussion round and rule reload
 
 ### Added

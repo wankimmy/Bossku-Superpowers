@@ -86,3 +86,9 @@ Included in the playbook.
 ## Further reading
 
 - `../../references/playbooks/customer-discovery-detailed-playbook.md` — extended step-by-step workflow and detailed templates that complement this playbook.
+
+## Rank the evidence
+
+Strongest first: paid in advance, signed contract, paid pilot, letter of intent with a price, letter of intent without one, praise. "They would be upset if it broke" counts. "Great idea" does not. Say which rung the demand stands on, and what would move it up one.
+
+Adapted from gstack `office-hours` (garrytan/gstack, MIT).

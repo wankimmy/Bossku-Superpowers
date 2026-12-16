@@ -23,3 +23,9 @@ If the user passed arguments, treat them as the next session's focus and write t
 The full template and the memory-first handoff protocol: `reference.md`.
 
 Background-agent launch note adapted in part from in-progress/claude-handoff (skills pack by Matt Pocock, MIT).
+
+## Catching the user up in chat
+
+For "catch me up", "what did you do" or "where are we", reply in the chat and write no file. Check the live state of each branch, PR and run first. Open with what waits on the user. Then one plain line for each thing they asked for: done, running, failed or not checked. For each decision they must make, give the choice, your pick, the evidence and the risk, so they can answer from the reply alone. Never mark as done something that still waits on them.
+
+Adapted from pstack `ketchup` (cursor/plugins, MIT).

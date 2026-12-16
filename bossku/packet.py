@@ -58,6 +58,47 @@ _CODE_EXT = frozenset({
 _CRITERION = re.compile(r"^(?:\d+[.)]\s|[-*]\s|\[ \])")
 _DEEP_ORDER = ("auth", "payments", "migration", "infra", "manifest")
 
+# Gate edits: an edit that can turn a red check green by weakening the check instead of fixing the code. Each is
+# listed as a fact for the reviewer to judge; the packet never decides whether one is justified. Every pattern here is
+# linear on a long line (single character classes, no nested quantifiers), because a diff line has no length limit.
+# Prose names a marker (`never use eslint-disable`); it never suppresses, deletes or loosens a check.
+_PROSE_EXT = frozenset({".md", ".mdx", ".txt", ".rst"})
+_SHELL_EXT = frozenset({".sh", ".bash", ".zsh", ".ksh"})
+_GATE_CAP = 40   # more than this is cut from the list; the risk line still counts them all
+# A test declaration, whichever language. The lookbehind keeps `split(` or `unittest.skip(` from reading as `it(`.
+# `.only`, `.skip` and `.each` stay declarations: the test is still there. A skip is already listed as a skip marker.
+_TEST_DECL = re.compile(
+    r"(?<![\w.$])[xf]?(?:it|test|describe)(?:\.(?:only|skip|todo|each|concurrent))?\s*[(`]|\bdef\s+test_|\bfunc\s+Test\w*\s*\(|\bfunction\s+test\w*\s*\("
+    r"|@Test\b|#\[[Tt]est\]")
+_DECL_SWITCH = re.compile(r"(?<![\w.$])[xf]?(it|test|describe)(?:\.(?:only|skip|todo|concurrent))?(?=\s*\()")
+# A test that runs alone: the rest of the suite is silently not run.
+_TEST_FOCUS = re.compile(r"\b(?:it|test|describe|context)\.only\s*\(|\bf(?:it|describe)\s*\(")
+_SUPPRESS = re.compile(
+    r"eslint-disable|@ts-ignore|@ts-nocheck|@ts-expect-error|# type: ignore|# noqa|#\[allow\(|//\s*nolint"
+    r"|@phpstan-ignore|@SuppressWarnings|biome-ignore")
+_CI_WEAK = re.compile(
+    r"continue-on-error\s*:\s*true|allow_failure\s*:\s*true|--no-verify\b|\|\|\s*true\b|--passWithNoTests\b")
+# The group is bounded: an unclosed `catch (` on a long line would otherwise scan to the end once per match.
+_EMPTY_CATCH = re.compile(r"\bcatch\s*(?:\([^)\n]{0,120}\)\s*)?\{\s*\}")
+_SWALLOW = re.compile(r"\bexcept\b[^:\n]{0,120}:\s*pass\b|\brescue\s+nil\b")
+_EXCEPT_ONLY = re.compile(r"^except\b[^:]*:\s*$")
+_TEST_BRANCH = re.compile(
+    r"process\.env\.CI\b|NODE_ENV\s*===?\s*(['\"])test\1|PYTEST_CURRENT_TEST|GITHUB_ACTIONS|runningUnitTests\s*\(")
+# Test, lint and coverage settings: a number here is a gate even when no test file is touched.
+_GATE_CONFIG = re.compile(
+    r"(?:^|/)(?:jest|vitest|playwright|cypress)\.config\.[^/]+$"
+    r"|(?:^|/)(?:phpunit\.xml(?:\.dist)?|\.coveragerc|pytest\.ini|tox\.ini|setup\.cfg|pyproject\.toml)$")
+_NUMBER = re.compile(r"\d+(?:\.\d+)?")
+_NON_WORD = re.compile(r"[^a-z0-9]+")
+_UP_LIMITS = frozenset({"timeout", "retry", "retries", "tolerance", "epsilon", "delta"})
+_DOWN_LIMITS = frozenset({"threshold", "minimum", "coverage", "branches", "functions", "lines", "statements",
+                          "required"})
+_IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+# CI yaml the INFRA flags do not name (GitHub Actions and GitLab CI are already infra).
+_CI_YAML = re.compile(
+    r"(?:^|/)(?:\.travis\.yml|\.circleci/[^/]*\.ya?ml|azure-pipelines[^/]*\.ya?ml|bitbucket-pipelines\.ya?ml"
+    r"|appveyor\.ya?ml|(?:ci|build|pipeline|workflow|tests?)\.ya?ml)$", re.I)
+
 
 def _git(project: Path, *args: str) -> tuple[int, str]:
     """(returncode, stdout). -1 means git could not run at all (missing binary, timeout, bad folder)."""
@@ -104,8 +145,8 @@ def _flags(path: str) -> list[str]:
 
 
 def _empty(base: str, error: str = "") -> dict:
-    packet = {"git": True, "base": base, "files": [], "risk": [], "skip_markers": [], "diff": "", "cut": [],
-              "source_changed": False, "tests_changed": False}
+    packet = {"git": True, "base": base, "files": [], "risk": [], "skip_markers": [], "gate_edits": [],
+              "gate_edits_more": 0, "diff": "", "cut": [], "source_changed": False, "tests_changed": False}
     if error:
         packet["git"] = False
         packet["error"] = error
@@ -171,6 +212,146 @@ def _untracked_section(path: str, data: bytes) -> tuple[str, int, str | None]:
     head = (f"diff --git a/{path} b/{path}\nnew file mode 100644\n--- /dev/null\n+++ b/{path}\n"
             f"@@ -0,0 +1,{len(kept)} @@\n")
     return head + body, len(lines), reason
+
+
+def _hunks(section: str) -> list[tuple[list[str], list[str]]]:
+    """(removed, added) lines of each hunk of one file's diff section, sign and surrounding space removed."""
+    hunks: list[tuple[list[str], list[str]]] = []
+    removed: list[str] = []
+    added: list[str] = []
+    inside = False
+    for line in section.splitlines():
+        if line.startswith("@@"):
+            if inside:
+                hunks.append((removed, added))
+            removed, added, inside = [], [], True
+        elif not inside:   # the file header, `---`/`+++` and `\ No newline at end of file`
+            continue
+        elif line.startswith("+"):
+            added.append(line[1:].strip())
+        elif line.startswith("-"):
+            removed.append(line[1:].strip())
+    if inside:
+        hunks.append((removed, added))
+    return hunks
+
+
+def _limit_named(line: str) -> tuple[bool, bool]:
+    """(names a limit that relaxes upward, names one that relaxes downward) for one settings line.
+
+    Parts are judged alone, camelCase and snake_case split apart, so `maxRetries` and `min_score` count while
+    `deadline` and `outlines` (one word each) do not.
+    """
+    up = down = False
+    for token in _IDENT.findall(line):
+        for part in _NON_WORD.split(_CAMEL.sub("-", token).lower()):
+            if part in _UP_LIMITS or part.startswith("max"):
+                up = True
+            elif part in _DOWN_LIMITS or part.startswith("min"):
+                down = True
+    return up, down
+
+
+def _limit_relaxed(old: str, new: str) -> bool:
+    """True when the number between two otherwise identical lines of one hunk moved the easy way."""
+    if old == new:
+        return False
+    before, after = _NUMBER.findall(old), _NUMBER.findall(new)
+    if len(before) != 1 or len(after) != 1:   # "identical apart from one number", so exactly one each
+        return False
+    up, down = _limit_named(old)
+    high, low = float(after[0]), float(before[0])
+    return (up and high > low) or (down and high < low)
+
+
+def _plain_decl(line: str) -> str:
+    """A test declaration without `.skip`, `.only`, `xit` and the like, so a switched test is still the same test."""
+    return _DECL_SWITCH.sub(r"\1", line)
+
+
+def _gate_edits(entries: list[dict], diff_parts: list[tuple[str, str]]) -> tuple[list[dict], int]:
+    """(gate edits, how many were cut): edits that can turn a red check green by weakening the check instead.
+
+    Each one is a fact for the reviewer to judge; this never decides whether it is justified and never blocks.
+    """
+    flags = {e["path"]: e["flags"] for e in entries}
+    status = {e["path"]: e["status"] for e in entries}
+    hunks = {path: _hunks(text) for path, text in diff_parts}
+    # A declaration added anywhere: a test moved to another file or re-indented is not a removal.
+    added_any = {_plain_decl(line) for p, hs in hunks.items() if PurePath(p).suffix.lower() not in _PROSE_EXT
+                 for _, added in hs for line in added if _TEST_DECL.search(line)}
+    found: list[dict] = []
+    seen: set[tuple[str, str, str]] = set()
+
+    def note(where: str, kind: str, text: str) -> None:
+        key = (where, kind, text[:160])
+        if key not in seen:
+            seen.add(key)
+            found.append({"path": where, "kind": kind, "text": text[:160]})
+
+    for path, _ in diff_parts:
+        name = PurePath(path).name
+        suffix = PurePath(path).suffix.lower()
+        if suffix in _PROSE_EXT:   # prose names a marker; it never suppresses or deletes a check
+            continue
+        test = "test" in flags[path]
+        infra = "infra" in flags[path]   # CI yaml, a Dockerfile, a compose file
+        ci_file = (infra or name.lower() == "package.json" or suffix in _SHELL_EXT
+                   or bool(_CI_YAML.search(path)))
+        config = bool(_GATE_CONFIG.search(path))   # jest/vitest/playwright/cypress, phpunit, coverage, pytest
+        code = suffix in _CODE_EXT and not test   # a file that runs in production
+        removed = [line for rm, _ in hunks[path] for line in rm]
+        added = [line for _, ad in hunks[path] for line in ad]
+        if test and status[path] == "D":
+            if any(_TEST_DECL.search(line) for line in removed):
+                note(path, "test removed", "file deleted")   # one entry for the file, not one per test it held
+        elif test:
+            gone = [line for line in removed if _TEST_DECL.search(line)]
+            # A title or name edited in place removes one declaration and adds one: report only a net loss.
+            if len(gone) > sum(1 for line in added if _TEST_DECL.search(line)):
+                for line in gone:
+                    if _plain_decl(line) not in added_any:
+                        note(path, "test removed", line)
+        if test:
+            for line in added:
+                if _TEST_FOCUS.search(line):
+                    note(path, "test focused", line)
+        if suffix in _CODE_EXT:
+            for line in added:
+                if _SUPPRESS.search(line):
+                    note(path, "check suppressed", line)
+        if ci_file:
+            for line in added:
+                if _CI_WEAK.search(line):
+                    note(path, "CI check weakened", line)
+        if test or infra or config:
+            for rm, ad in hunks[path]:
+                by_shape: dict[str, list[str] | tuple[str, ...]] = {}
+                for line in ad:
+                    by_shape.setdefault(_NUMBER.sub("\x00", line), []).append(line)
+                for old in rm:
+                    # Compare with the loosest added line on each side, so no line is missed and a table of numbers
+                    # still costs one pass.
+                    same = by_shape.get(_NUMBER.sub("\x00", old))
+                    if isinstance(same, list):
+                        single = [s for s in same if len(_NUMBER.findall(s)) == 1]
+                        by_number = sorted(single, key=lambda s: float(_NUMBER.findall(s)[0]))
+                        same = by_shape[_NUMBER.sub("\x00", old)] = tuple(dict.fromkeys((by_number[0], by_number[-1]))) if by_number else ()
+                    for new in same or ():
+                        if _limit_relaxed(old, new):
+                            note(path, "limit relaxed", f"{old} -> {new}")
+        if code:
+            for _, ad in hunks[path]:
+                for i, line in enumerate(ad):
+                    if _EMPTY_CATCH.search(line) or _SWALLOW.search(line):
+                        note(path, "error swallowed", line)
+                    elif _EXCEPT_ONLY.match(line) and ad[i + 1:i + 2] == ["pass"]:
+                        note(path, "error swallowed", line)
+            if not infra and not config and ".config." not in name:
+                for line in added:
+                    if _TEST_BRANCH.search(line):
+                        note(path, "test-only branch", line)
+    return found[:_GATE_CAP], max(0, len(found) - _GATE_CAP)
 
 
 def _fit(section: str, room: int) -> str:
@@ -271,6 +452,9 @@ def build_packet(project: Path, *, scope: list[str] | None = None, brief: Path |
                 if line.startswith("+") and not line.startswith("+++") and SKIP_MARKER.search(line):
                     markers.append({"path": path, "text": line[1:].strip()})
 
+    # Before the size cut, so a large diff cannot hide a gate edit; the text comes from the redacted sections only.
+    gate_edits, gate_more = _gate_edits(entries, diff_parts)
+
     room = max_diff_bytes
     kept: list[str] = []
     for path, text in diff_parts:
@@ -294,11 +478,14 @@ def build_packet(project: Path, *, scope: list[str] | None = None, brief: Path |
         risk.append("source changed but no test file changed")
     if markers:
         risk.append(f"{len(markers)} skip marker(s) added in tests (a skipped test proves nothing)")
+    if gate_edits or gate_more:
+        risk.append(f"{len(gate_edits) + gate_more} gate edit(s): a check was removed, silenced or loosened; "
+                    "restore it or say why it is right")
     deep = [f for f in _DEEP_ORDER if f in all_flags]
     if deep:
         risk.append("deep security pass: " + ", ".join(deep))
-    packet.update(files=files, risk=risk, skip_markers=markers, diff="".join(kept), cut=cut,
-                  source_changed=source, tests_changed=tests)
+    packet.update(files=files, risk=risk, skip_markers=markers, gate_edits=gate_edits, gate_edits_more=gate_more,
+                  diff="".join(kept), cut=cut, source_changed=source, tests_changed=tests)
 
     if scope is not None:
         prefixes = [s.replace("\\", "/").removeprefix("./").strip("/") for s in scope]
@@ -335,6 +522,11 @@ def render_packet(packet: dict) -> str:
         lines += ["", "Risk:"] + [f"- {r}" for r in packet["risk"]]
     if packet["skip_markers"]:
         lines += ["", "Skip markers added:"] + [f"- {m['path']}: {m['text']}" for m in packet["skip_markers"]]
+    if packet.get("gate_edits"):
+        lines += ["", "Gate edits (judge each one):"]
+        lines += [f"- {g['path']} [{g['kind']}]: {g['text']}" for g in packet["gate_edits"]]
+        if packet.get("gate_edits_more"):
+            lines.append(f"- ...and {packet['gate_edits_more']} more")
     if "outside_scope" in packet:
         lines += ["", "Outside the stated scope:"] + ([f"- {p}" for p in packet["outside_scope"]] or ["- none"])
     if "criteria" in packet:

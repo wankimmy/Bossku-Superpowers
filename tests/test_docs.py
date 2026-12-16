@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 from bossku.paths import MARKER_END, MARKER_START
-from bossku.skills import list_skill_ids
+from bossku.skills import load_library_only, list_skill_ids
 
 ROOT = Path(__file__).resolve().parents[1]
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
@@ -269,6 +269,13 @@ class DocClaimTests(unittest.TestCase):
             text = read(rel)
             for claim in re.findall(r"(\d+)\+ (?:specialist )?skills", text):
                 self.assertLessEqual(int(claim), total, f"{rel}: {claim}+ skills")
+        library = len(load_library_only(ROOT))
+        listed = total - library
+        for rel in ("README.md", "web/index.html", "docs/architecture.md", "docs/installation.md", "docs/skills.md"):
+            with self.subTest(file=rel):
+                self.assertIn(str(listed), read(rel))
+                self.assertIn(str(library), read(rel))
+        self.assertIn(f"const TOTAL = {total}, LISTED = {listed};", read("web/main.js"))
         self.assertNotRegex(read("docs/architecture.md"), r"~100 specialist")
         self.assertIn("Seven roles", read("docs/architecture.md"))
 

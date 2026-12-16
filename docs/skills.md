@@ -29,9 +29,9 @@ A loaded skill stays in the conversation and is read again on every later turn, 
 
 `bossku install --profile engineering` installs and lists every listable skill except the 52 of the marketingskills pack (about 200), for people who build software and do not need the marketing set.
 
-`bossku install --profile full` installs and lists every skill in `skills/` (258), including all other vendored packs.
+`bossku install --profile full` installs and lists every skill in `skills/` (264), including all other vendored packs.
 
-Library-only skills (416) live in `library/`, not `skills/`, because the Claude Code, Cursor and Codex plugin manifests list every folder in `skills/`. No profile or plugin lists them; the hint and `bossku skills find` reach them, and `bossku validate` fails when a skill sits in the wrong folder for `skills/library-only.json`.
+Library-only skills (419) live in `library/`, not `skills/`, because the Claude Code, Cursor and Codex plugin manifests list every folder in `skills/`. No profile or plugin lists them; the hint and `bossku skills find` reach them, and `bossku validate` fails when a skill sits in the wrong folder for `skills/library-only.json`.
 
 ## Vendored packs
 

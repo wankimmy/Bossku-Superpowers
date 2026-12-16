@@ -50,6 +50,16 @@ Which skill takes which kind of task, pack by pack. `bossku skills find` and the
 | ORM migration files (Prisma, Drizzle, Kysely, Django, golang-migrate) | ecc — `database-migrations` |
 | Python code or pytest | ecc — `python-patterns`, `python-testing` |
 | Vue 3 / Pinia outside Nuxt | ecc — `vue-patterns` (`bosskuai-nuxt-development` for Nuxt) |
+| Write or refresh a project's own run-and-prove recipe or feature map | `bosskuai-verify-recipe`; checking one change now stays with `bosskuai-product-verification` |
+| "What could this break", "is this safe to merge" | `bosskuai-codebase-analysis` (prove the safety fact; `graft` for callers when the repo has an index) |
+| Check a measured speedup or compare two options by speed | `bosskuai-performance-profiling`; model or agent comparisons: `bosskuai-agent-benchmark-comparison` |
+| Does this prompt, skill or rule help | `bosskuai-eval-driven-agent-improvement` (blind test with a control) |
+| Long or overnight run with a decision log | `bosskuai-autonomous-loops` |
+| Is an old approval still valid, was a check weakened | `bosskuai-rigorous-code-review` |
+| Useless, duplicate or slow tests | `bosskuai-test-audit` (library-only); new test strategy: `bosskuai-qa-automation-strategy` |
+| Prove a race, lock, retry or state machine safe | `bosskuai-formal-check` (library-only); the rules themselves: `bosskuai-business-logic-review` |
+| Test an outside API or webhook without live keys | `bosskuai-integration-testing` |
+| The same mistake keeps coming back | `bosskuai-learn` |
 | Verify actual product behavior, signup/checkout journeys, or CLI smoke checks | `bosskuai-product-verification`; delivery remains `bosskuai-engineering-delivery` |
 | `/learn`, auto-learn pass, turning a session's lesson into a learned skill, consolidating learned skills | `bosskuai-learn` (decisions and facts stay `bosskuai-continuous-learning` + `bossku remember`) |
 | Hindsight retain/recall/reflect, bank isolation, or memory integration | `bosskuai-hindsight-memory` (optional runtime); local Markdown remains `bosskuai-permanent-memory-orchestration` |
