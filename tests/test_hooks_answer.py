@@ -109,10 +109,8 @@ class HookAnswersTests(unittest.TestCase):
         started = time.monotonic()
         got = hooks._read_message(read)
         self.assertLess(time.monotonic() - started, 1.5)
-        os.read(read, 65536) if sender.is_alive() else None
-        sender.join(5)
         self.assertEqual(json.loads(got)["cwd"], str(self.project))
-        os.close(write)
+        # The pipe is left alone: its reader or writer may still be in a call, and reading or closing it here can block.
 
     def test_a_message_that_never_ends_does_not_hold_any_hook(self):
         for name in ("sync-hook", "guard.mjs", "codex wrapper"):
