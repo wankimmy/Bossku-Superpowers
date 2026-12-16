@@ -24,6 +24,7 @@
   - The notes sync runs as a separate process, one at a time, for at most 120 seconds. A slow or offline vault can no longer hold the agent, and a sync that is stopped never leaves half a note. `bossku doctor` reports a sync that failed or ran out of time.
   - An older copy of the sync entry that differs only in its label is folded into ours on the next install or update.
   - `tests/test_hooks_answer.py` runs every hook with the pipe left open and fails if one does not answer within 8 seconds.
+- On Linux, the "rule file changed" notice never fired on the first prompt of a session. It now reads the start time from the session log.
 - The skill counts in the docs and on the site were out of date. A test now compares them with the repo.
 - **Skill routing missed a phrase before a comma, full stop or question mark** ("is the old review still valid?"). It now matches.
 - The prompt hint stayed silent when a request held a full trigger phrase but no task verb ("what could this change break").

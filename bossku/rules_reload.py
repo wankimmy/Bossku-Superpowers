@@ -25,6 +25,7 @@ KEEP_SECONDS = 14 * 24 * 3600
 MAX_READ_BYTES = 256 * 1024     # only the first 256 KB of an instruction file is scanned for imports
 NOTICE = ("Rule file changed since this session loaded it: {path} (changed {when} UTC). Read it again now with the "
           "Read tool and follow the new version; it replaces the copy loaded at session start.")
+_TIMESTAMP = re.compile(r'"timestamp"\s*:\s*"(\d{4}-\d{2}-\d{2}T[^"]{5,30})"')    # on the lines of both hosts' transcripts
 _SAFE_ID = re.compile(r"[A-Za-z0-9_-]{1,100}")
 _IMPORT = re.compile(r" {0,3}@(\S+)[ \t]*")
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
@@ -114,7 +115,8 @@ def _mtimes(files: list[Path]) -> dict[str, tuple[str, float]]:
 
 
 def _session_start(transcript: object) -> float | None:
-    """When the session began: the transcript's creation time, if the platform reports one."""
+    """When the session began: the transcript's creation time, or the first time written in it. Python on Linux does
+    not report when a file was created."""
     if not isinstance(transcript, str) or not transcript:
         return None
     try:
@@ -124,7 +126,14 @@ def _session_start(transcript: object) -> float | None:
     born = getattr(info, "st_birthtime", None)
     if born is None and os.name == "nt":
         born = info.st_ctime   # creation time on Windows; on POSIX st_ctime is the last metadata change
-    return float(born) if born else None
+    if born:
+        return float(born)
+    try:
+        with open(transcript, "rb") as handle:
+            first = _TIMESTAMP.search(handle.read(64 * 1024).decode("utf-8", errors="replace"))
+        return datetime.fromisoformat(first.group(1).replace("Z", "+00:00")).timestamp() if first else None
+    except (OSError, ValueError):
+        return None
 
 
 def state_path(session_id: str, *, home: Path | None = None) -> Path:

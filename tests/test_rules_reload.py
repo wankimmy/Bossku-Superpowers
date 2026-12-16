@@ -8,9 +8,12 @@ import os
 import tempfile
 import time
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
+from bossku import rules_reload
 from bossku.hint import hook_output
 from bossku.rules_reload import KEEP_SECONDS, changed_rule_notices, state_path, watched_files
 
@@ -98,12 +101,22 @@ class RulesReloadTest(unittest.TestCase):
 
     def test_transcript_creation_is_the_baseline_on_the_first_prompt(self):
         transcript = self.project / "t.jsonl"
-        transcript.write_text("{}\n", encoding="utf-8")
+        began = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        transcript.write_text(json.dumps({"type": "summary"}) + "\n" + json.dumps({"timestamp": began}) + "\n", encoding="utf-8")
         self.touch(self.project_rules, 60)        # edited after the session started
         notices = self.prompt(transcript=str(transcript))
         self.assertEqual(len(notices), 1)
         self.assertIn(self.project_rules.resolve().as_posix(), notices[0])
         self.assertEqual(self.prompt(transcript=str(transcript)), [])
+
+    def test_session_start_is_read_from_the_transcript_when_the_system_has_no_creation_time(self):
+        transcript = self.project / "t.jsonl"
+        for text, want in (('{"timestamp":"2026-12-16T01:00:00.500Z"}\n{"timestamp":"2026-12-16T02:00:00Z"}\n', 1797382800.5),
+                           ('{}\n', None), ('{"timestamp":"2026-99-99T01:00:00Z"}\n', None)):
+            transcript.write_text(text, encoding="utf-8")
+            with mock.patch.object(rules_reload.os, "stat", return_value=SimpleNamespace(st_birthtime=None)), \
+                 mock.patch.object(rules_reload.os, "name", "posix"):
+                self.assertEqual(rules_reload._session_start(str(transcript)), want, text)
 
     def test_home_import_is_watched_and_import_in_code_is_not(self):
         shared = self.home / "rules" / "shared.md"
