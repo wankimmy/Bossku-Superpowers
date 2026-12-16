@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v2.20.0 - Proof rules, hooks that answer at once, and PR pushes without a question
 
 ### Added
 

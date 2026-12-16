@@ -362,20 +362,20 @@ Memory: yes</code></pre>
   <section class="new" aria-labelledby="new-title">
     <div class="new__head">
       <p class="cmd"><span aria-hidden="true">$</span> bossku skills find "build a modern ERP dashboard"</p>
-      <h2 id="new-title">New in v2.17.0</h2>
+      <h2 id="new-title">New in v2.20.0</h2>
     </div>
     <div class="new__cols">
       <article>
-        <h3>Done means proven</h3>
-        <p>Before it builds, your agent names the proof the work needs: a screenshot with every changed button and link clicked, each report number traced to its source, every slide rendered, or one real test run of an automation. Then it uses the result the way a user would. Green tests alone do not count, and the builder never grades its own work.</p>
-        <p>Correct a mistake twice and it becomes a check: a test or lint rule that fails if the mistake comes back, shown red then green. A note in a rules file is only the fallback.</p>
-        <div class="verdict"><span class="tick" data-lottie aria-hidden="true"><svg viewBox="0 0 96 96"><path d="M8 8H88V88H8Z"/><path class="t" d="M28 50L42 64L70 34"/></svg></span><code>bossku evidence --transcript &lt;path&gt;</code></div>
+        <h3>Proof before &ldquo;safe&rdquo;</h3>
+        <p>Seven short rules are always on. Your agent names the one fact that makes a change safe and runs code that fails if it is false. After two failed fixes it tests the belief behind them. A measured speedup comes with its limit, its spread and proof that the work ran.</p>
+        <p>The review packet now lists every edit that weakens a check: a removed test, a silenced linter, a relaxed limit. You decide which ones stay.</p>
+        <div class="verdict"><span class="tick" data-lottie aria-hidden="true"><svg viewBox="0 0 96 96"><path d="M8 8H88V88H8Z"/><path class="t" d="M28 50L42 64L70 34"/></svg></span><code>bossku review-packet</code></div>
       </article>
       <article>
-        <h3>One-way doors stay shut</h3>
-        <p>Sending email or messages to real people, publishing, deleting and paying cannot be undone, so they always wait for your look or hit a hard block. Your agent archives records instead of deleting them. Everything you can reverse runs on automatic checks.</p>
-        <p>OMP now gets the same guard: it checks every shell command, blocks edits to your rules and reads of credential files, and caps what a session can spend.</p>
-        <p class="off">Try it: <code>add a discount code box to checkout</code></p>
+        <h3>Fewer questions, safer main</h3>
+        <p>In Claude Code a push to a PR branch just runs. A push to main asks you first, in bypass mode too, and so does any push the guard cannot fully verify.</p>
+        <p>Hooks now answer at once. Saving your notes happens in the background, so a slow vault no longer ends a Codex turn with &ldquo;hook timed out&rdquo;.</p>
+        <p class="off">Try it: <code>what could this change break?</code></p>
       </article>
     </div>
   </section>
@@ -430,7 +430,7 @@ doctor: ok</code></pre>
   <div class="foot__links">
     <p class="foot__big"><a href="https://github.com/wankimmy/Bossku-Superpowers">github.com/wankimmy/Bossku-Superpowers</a></p>
     <ul>
-      <li><a href="https://github.com/wankimmy/Bossku-Superpowers/releases/tag/v2.17.0">Release notes v2.17.0</a></li>
+      <li><a href="https://github.com/wankimmy/Bossku-Superpowers/releases/tag/v2.20.0">Release notes v2.20.0</a></li>
       <li><a href="https://github.com/wankimmy/Bossku-Superpowers/blob/main/docs/memory.md">Memory and Obsidian</a></li>
       <li><a href="https://github.com/wankimmy/Bossku-Superpowers/blob/main/docs/third-party.md">Third-party packs and credits</a></li>
       <li><a href="https://github.com/wankimmy/Bossku-Superpowers/blob/main/LICENSE">MIT license</a></li>
