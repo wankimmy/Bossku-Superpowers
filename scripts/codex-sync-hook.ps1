@@ -35,4 +35,5 @@ function Invoke-BosskuSyncHook {
 try { Invoke-BosskuSyncHook } catch {}
 [Console]::Out.WriteLine('{"continue": true}')
 [Console]::Out.Flush()
-[Environment]::Exit(0)   # a read that is still waiting must not keep this process alive
+# A read that is still waiting would keep this process alive. Only then: this exit costs PowerShell 5.1 two seconds.
+if ($read -and -not $read.IsCompleted) { [Environment]::Exit(0) }

@@ -194,6 +194,13 @@ class HookAnswersTests(unittest.TestCase):
         self.assertEqual(json.loads(out), {"continue": True})
         self.assertTrue(self.wait_for_copy(), "the background sync did not copy the note")
 
+    @unittest.skipUnless(sys.platform == "win32", "PowerShell only")
+    def test_the_wrapper_adds_little_to_powershell_itself(self):
+        """Codex allows SessionEnd 3 s in all, so the wrapper is measured against a bare PowerShell on the same machine."""
+        bare = min(self.answer(["powershell", "-NoProfile", "-Command", "exit"])[0] for _ in range(3))
+        ours = min(self.answer(hook_commands()["codex wrapper"])[0] for _ in range(3))
+        self.assertLess(ours - bare, 1.5)
+
     def test_a_sync_that_hangs_does_not_hold_the_host(self):
         user_config_dir(self.home).mkdir(parents=True, exist_ok=True)
         with locked(user_config_dir(self.home) / "sync.lock"):     # another sync is stuck
