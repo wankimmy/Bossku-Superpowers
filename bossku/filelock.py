@@ -36,23 +36,23 @@ def _lock(fd: int, take: bool) -> None:
 
 
 @contextmanager
-def locked(path: Path):
+def locked(path: Path, wait: float = LOCK_WAIT):
     """Run the block while holding the write lock of `path`. The file is created when it is missing.
 
-    A writer that does not get its turn within LOCK_WAIT seconds raises TimeoutError, and the block does not run.
+    A writer that does not get its turn within `wait` seconds raises TimeoutError, and the block does not run.
     On a file system that has no locks the block runs without one, as it did before this lock existed: refusing
     every write there would lose more notes than the race does.
     """
     fd = os.open(path, os.O_WRONLY | os.O_CREAT, 0o666)
     try:
-        held, deadline = False, time.monotonic() + LOCK_WAIT
+        held, deadline = False, time.monotonic() + wait
         while not held:
             try:
                 _lock(fd, True)
                 held = True
             except (BlockingIOError, PermissionError):
                 if time.monotonic() >= deadline:
-                    raise TimeoutError(f"{path} is still locked by another writer after {LOCK_WAIT:g} seconds; "
+                    raise TimeoutError(f"{path} is still locked by another writer after {wait:g} seconds; "
                                        "nothing was written to it, try again") from None
                 time.sleep(0.02)
             except OSError:

@@ -26,7 +26,7 @@ function designFile(cwd) {
 }
 
 try {
-  const input = readStdinJson();
+  const input = await readStdinJson();
   const cwd = input.cwd || process.cwd();
   const root = pluginRoot(import.meta.url);
   const design = designFile(cwd);

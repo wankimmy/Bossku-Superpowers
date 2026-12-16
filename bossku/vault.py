@@ -28,7 +28,7 @@ from pathlib import Path
 from bossku.memory import (
     INBOX, NOTE_TEMPLATES, _claims, load_user_config, memory_project_root, project_namespace,
 )
-from bossku.paths import ensure_inside, user_config_dir, vault_base_dir, vault_export_dir, vault_folder_name
+from bossku.paths import atomic_write_text, ensure_inside, user_config_dir, vault_base_dir, vault_export_dir, vault_folder_name
 from bossku.redact import redact
 
 NOTE_FILES = tuple(NOTE_TEMPLATES)
@@ -168,8 +168,8 @@ def _mirror(src: Path, dest: Path, state: dict, label: str) -> bool:
     dest.parent.mkdir(parents=True, exist_ok=True)
     if current is not None and not (entry and _digest(current) == entry.get("out")):
         keep = _free(dest.with_name(dest.name + ".conflict.md"))
-        keep.write_text(current, encoding="utf-8")
-    dest.write_text(out, encoding="utf-8")
+        atomic_write_text(keep, current)
+    atomic_write_text(dest, out)
     state[key] = {"src": digest, "out": _digest(out)}
     return True
 
@@ -366,9 +366,20 @@ def write_index(base: Path) -> bool:
         sections.append("## Archive (old copies, safe to ignore)\n\n" + "\n".join(kept))
     text = "---\ngenerated: true\n---\n\n" + "\n\n".join(sections) + "\n"
     data = text.encode("utf-8")
+    scratch = target.with_name(f".{target.name}.{os.getpid()}.tmp")
     try:
-        with target.open("xb") as stream:
-            stream.write(data)
+        if target.exists():
+            raise FileExistsError
+        scratch.write_bytes(data)
+        try:
+            os.link(scratch, target)        # fails when the name is taken, which a plain replace would not
+        except FileExistsError:
+            raise
+        except OSError:                     # a file system without hard links
+            with target.open("xb") as stream:
+                stream.write(data)
+        finally:
+            scratch.unlink(missing_ok=True)
         return True
     except FileExistsError:
         if target.is_symlink() or not target.is_file():

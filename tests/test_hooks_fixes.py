@@ -43,6 +43,15 @@ def commands_in(entries):
     return [h["command"] for e in entries for h in e["hooks"]]
 
 
+
+def arrives(path: Path, seconds: float = 60) -> bool:
+    """True once a background sync has written `path`."""
+    end = time.monotonic() + seconds
+    while not path.is_file() and time.monotonic() < end:
+        time.sleep(0.1)
+    return path.is_file()
+
+
 class OwnershipTests(unittest.TestCase):
     """A02: only commands bossku wrote count as bossku's, whatever else the user's command is called."""
 
@@ -399,10 +408,8 @@ class HookStdinTests(unittest.TestCase):
             project = self.project_with_note(Path(tmp), name)
             payload = json.dumps({"cwd": str(project)}, ensure_ascii=False).encode("utf-8")
 
-            synced = json.loads(self.run_cli(home, "sync-hook", payload))
-            self.assertEqual(synced["exported"], ["decisions.md"], synced)
-            self.assertEqual(Path(synced["vault_dir"]).name, name)
-            self.assertTrue((vault / "BosskuAI" / name / "decisions.md").is_file())
+            self.assertEqual(json.loads(self.run_cli(home, "sync-hook", payload)), {"status": "started"})
+            self.assertTrue(arrives(vault / "BosskuAI" / name / "decisions.md"))
 
             brief = json.loads(self.run_cli(home, "session-brief", payload))
             self.assertIn("unique rule about macrons", brief["hookSpecificOutput"]["additionalContext"])
@@ -927,7 +934,7 @@ class CodexWrapperEncodingTests(unittest.TestCase):
                 capture_output=True, env=env, cwd=str(ROOT), timeout=180)
             self.assertIn(b'"continue"', done.stdout)
             synced = sorted(str(p.relative_to(vault)) for p in vault.rglob("*"))
-            self.assertTrue((vault / "BosskuAI" / name / "decisions.md").is_file(),
+            self.assertTrue(arrives(vault / "BosskuAI" / name / "decisions.md"),
                             f"wrapper stderr={done.stderr!r} vault={synced!r}")
 
 
@@ -948,8 +955,8 @@ class BomPayloadTests(unittest.TestCase):
             payload = b"\xef\xbb\xbf" + json.dumps({"cwd": str(project)}).encode("utf-8")
             done = subprocess.run([sys.executable, "-m", "bossku", "sync-hook"], input=payload,
                                   capture_output=True, env=env, cwd=str(ROOT), timeout=180)
-            self.assertIn(b'"ok"', done.stdout, done.stdout + done.stderr)
-            self.assertTrue((vault / "BosskuAI" / "bom-proj" / "decisions.md").is_file())
+            self.assertIn(b'"started"', done.stdout, done.stdout + done.stderr)
+            self.assertTrue(arrives(vault / "BosskuAI" / "bom-proj" / "decisions.md"))
 
 
 if __name__ == "__main__":

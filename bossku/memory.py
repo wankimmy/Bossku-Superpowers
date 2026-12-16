@@ -9,7 +9,7 @@ from pathlib import Path
 
 from bossku.filelock import locked
 from bossku.paths import (
-    atomic_write_bytes, auto_project_segment, ensure_inside, project_memory_dir, user_config_path,
+    atomic_write_bytes, atomic_write_text, auto_project_segment, ensure_inside, project_memory_dir, user_config_path,
     vault_export_dir, vault_folder_name,
 )
 from bossku.redact import redact_note
@@ -393,9 +393,9 @@ def sync_project(project: Path, *, home: Path | None = None) -> dict:
                 if (prev or copies_unknown) and hashlib.sha256(current.encode("utf-8")).hexdigest() != prev:
                     from bossku.vault import _free
                     conflict = _free(export_base / f"{filename}.conflict.md")
-                    conflict.write_bytes(dest.read_bytes())   # the edit as it was, even when it is not valid UTF-8
+                    atomic_write_bytes(conflict, dest.read_bytes())   # the edit as it was, even when it is not valid UTF-8
                     conflicts.append(str(conflict))
-            dest.write_text(content, encoding="utf-8")
+            atomic_write_text(dest, content)
             file_hashes[filename] = digest
             exported.append(filename)
         state["file_hashes"] = file_hashes

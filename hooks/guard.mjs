@@ -35,6 +35,7 @@ const branchForceDeletes = (seg) =>
   (/\s-[a-zA-Z]*D/.test(seg) ||
     (/\s(--delete|-[a-zA-Z]*d[a-zA-Z]*)(\s|$)/.test(seg) && /\s(--force|-[a-zA-Z]*f[a-zA-Z]*)(\s|$)/.test(seg)));
 
+// `words` marks a rule judged only on the words the shell runs (wordDeny), so a search or a note about it passes.
 // `perm` is the matching `permissions.deny` string(s) in ~/.claude/settings.json (the second layer).
 // judge() ignores it; tests/hooks.test.mjs checks each one is covered by its own rule.
 export const RULES = [
@@ -49,12 +50,15 @@ export const RULES = [
   { re: { test: restoreDiscards }, why: "discards working-tree changes (git restore --staged is fine)" },
   { re: { test: branchForceDeletes }, why: "force-deletes a branch and its unmerged commits" },
   { re: /\bgit\s+stash\s+(drop|clear)\b/i, why: "destroys stashed work" },
+  { words: true, re: /\bgit\s+filter-(branch|repo)\b(?!\s+(?:--help|-h|--dry-run)\b)/i, why: "rewrites the whole history" },
+  { words: true, re: /\bgit\s+reflog\s+(expire|delete)\b(?!\s+(?:--help|-h|--dry-run|-n)\b)/i, why: "deletes the reflog, the last way back to lost commits" },
+  { words: true, re: /\bgit\s+gc\b[^]*\s--prune(=(now|all))(?![\w.-])/i, why: "deletes unreachable commits at once" },
   // runtime the agent may be executing inside
   { re: /\bdocker(-compose|\s+compose)\s+(down|stop|restart|rm|kill)\b/i, why: "stops or removes the running stack, possibly the one this session runs in", perm: ["Bash(docker compose down:*)", "Bash(docker-compose down:*)"] },
-  { re: /\bdocker\s+(system|volume|container|image)\s+prune\b/i, why: "prunes Docker state", perm: ["Bash(docker system prune:*)"] },
-  { re: /\bdocker\s+volume\s+rm\b/i, why: "deletes a Docker volume" },
-  { re: /\bdocker\s+(stop|kill)\b/i, why: "stops a running container" },
-  { re: /\bdocker\s+rm\s+(-[a-zA-Z]*f|--force)\b/i, why: "force-removes a container" },
+  { re: /\bdocker(?:\s+(?:--context|--host|-H|-c)(?:=|\s+)\S+)*\s+(system|volume|container|image)\s+prune\b/i, why: "prunes Docker state", perm: ["Bash(docker system prune:*)"] },
+  { re: /\bdocker(?:\s+(?:--context|--host|-H|-c)(?:=|\s+)\S+)*\s+volume\s+rm\b/i, why: "deletes a Docker volume" },
+  { re: /\bdocker(?:\s+(?:--context|--host|-H|-c)(?:=|\s+)\S+)*\s+(stop|kill)\b/i, why: "stops a running container" },
+  { re: /\bdocker(?:\s+(?:--context|--host|-H|-c)(?:=|\s+)\S+)*\s+(container\s+)?rm\s+(?:[^]*\s)?(-[a-zA-Z]*f[a-zA-Z]*|--force)(?![\w-])/i, why: "force-removes a container" },
   { re: /(^|\s)(shutdown|reboot|halt|poweroff)(\s|$)/i, why: "restarts or halts the host" },
   { re: /\bsystemctl\s+(stop|restart|disable|mask)\b/i, why: "stops or disables a system service" },
   { re: /\b(kill\s+-9|kill\s+-KILL|pkill|killall|taskkill)\b/i, why: "force-kills processes" },
@@ -69,14 +73,28 @@ export const RULES = [
   { re: /\b(chmod|chown)\s+-[a-zA-Z]*R[a-zA-Z]*\s+[^]*\s\/(\s|$)/i, why: "recursive permission change on /" },
 ];
 
+// Clean-up of the shared test container (`<project>-check` and its compose containers) is the agent's own job, so the
+// Docker rules above let it pass: stop, kill and rm, on this machine's Docker, every name spelled out. A container can
+// be made again. A volume holds data, so `docker volume rm` and `rm -v` stay refused.
+const CHECK_NAME = /^[\w.-]*[\w.]-check(?:-[\w.]+-\d+)?$/i;
+function checkCleanup(line, whole) {
+  if (/DOCKER_(?:HOST|CONTEXT)|\bcontext\s+use\b/i.test(whole)) return false;     // another machine's Docker
+  const words = line.trim().split(/\s+/).filter((w) => !/^(?:[12]?>\/dev\/null|2>&1)$/.test(w));
+  if (words.length > 60 || words.shift().toLowerCase() !== "docker") return false;
+  if (/^container$/i.test(words[0] || "")) words.shift();
+  if (!/^(?:stop|kill|rm)$/i.test(words.shift() || "")) return false;
+  const names = words.filter((w, i) => !/^(?:-f|--force|-t|--time)$/.test(w) && !(/^\d+$/.test(w) && /^(?:-t|--time)$/.test(words[i - 1])));
+  return names.length > 0 && names.every((w) => CHECK_NAME.test(w));
+}
+
 // Judged on the whole command line, not per segment: the pipe is the point.
 const WHOLE_LINE_RULES = [
   { re: /\b(curl|wget|irm|iwr|Invoke-(WebRequest|RestMethod))\b[^]*\|\s*(sudo\s+)?(bash|sh|zsh|iex|Invoke-Expression|powershell|pwsh)\b/i, why: "pipes a remote script into a shell (supply-chain risk)" },
 ];
 
 // Legitimate but consequential: the work leaves this machine, reaches users, or changes live infrastructure. AGENTS.md
-// says push, merge and PRs wait for the user's go-ahead, so the host asks instead of refusing (a skill's
-// `allowed-tools` cannot skip it). A deny rule above wins over these. Off switch for an approved autonomous loop:
+// says a push to main, a merge, a PR and a release wait for the user's go-ahead, so the host asks instead of refusing
+// (a skill's `allowed-tools` cannot skip it). A push to a PR branch runs (see pushAsk). A deny rule above wins over these. Off switch for an approved autonomous loop:
 // BOSSKU_GUARD_ASK=off.
 //
 // Ask rules read the command the shell runs, word by word (see commands() and parseCommand() below): the program at
@@ -112,7 +130,7 @@ const vercelProd = (p) => !/^(?:build|pull|env|dev|logs|inspect|ls|list)$/i.test
   hasFlag(p, /^--prod$|^--target=production$/i) || (hasFlag(p, /^--target$/) && p.seq.some((w) => w.toLowerCase() === "production")));
 
 export const ASK_RULES = [
-  { tools: ["git"], paths: [["push"], ["subtree", "push"]], unless: (p) => hasFlag(p, /^-[a-zA-Z]*n[a-zA-Z]*$/), why: "pushes commits to a remote" },
+  { tools: ["git"], paths: [["subtree", "push"]], why: "pushes commits to a remote" },
   { tools: ["gh"], paths: [["pr", "create"], ["pr", "merge"]], why: "opens or merges a pull request" },
   { tools: ["glab"], paths: [["mr", "create"], ["mr", "merge"]], why: "opens or merges a merge request" },
   { tools: ["gh"], paths: [["repo", "delete"], ["repo", "archive"], ["repo", "rename"], ["release", "create"], ["release", "delete"], ["release", "upload"], ["workflow", "run"]], why: "changes a GitHub repository or release, or starts a workflow" },
@@ -403,8 +421,9 @@ function rawDeny(command, cwd) {
   }
   for (const seg of segments(command)) {
     const bare = seg.replace(GIT_GLOBAL, "git "); // RULES see the verb; rmTargets keeps the raw text
+    const cleanup = checkCleanup(bare, whole);
     for (const rule of RULES) {
-      if (rule.re.test(bare)) return { rule: seg, why: rule.why };
+      if (!cleanup && !rule.words && rule.re.test(bare)) return { rule: seg, why: rule.why };
     }
     const targets = rmTargets(seg) || findTargets(seg);
     if (targets) {
@@ -661,27 +680,171 @@ function innerLine(p) {
   return ["eval", "invoke-expression", "iex"].includes(p.tool) && p.args.length ? p.args.join(" ") : null;
 }
 
-// The first command that should wait for the user's go-ahead (ASK_RULES), looking inside `bash -c` bodies too, or
-// null. Call it only after judge() found nothing to deny.
-export function askFor(command, depth = 0) {
+// The user's rule of 16 Dec 2026: a push to a PR branch runs, a push to main asks. A push runs without a question only
+// when every part of it can be verified: a plain command line (plainLine), a remote with one address and no push settings
+// of its own, and targets that are ordinary branches. Everything else asks. `null` means verified.
+const MAIN_NAME = /^(?:main|master|trunk|production|prod)$/i;
+const PUSH_PLAIN_OPTS = /^(?:-[uqv]+|--(?:set-upstream|quiet|verbose|progress|no-progress|atomic|porcelain|force-with-lease|force-if-includes|no-tags|push-option=.*))$/;
+// What git allows in a ref, less what a shell could still expand. `+` first is a force, `-` first an option.
+const REF_NAME = /^(?![-+])(?!.*(?:\.\.|@\{|\/\/))[^\s~^:?*[\]\\$`'"(){}<>|;&]+$/;
+// git verbs that leave configuration, aliases and remotes alone. checkout, switch and branch are handled by follow().
+const CALM_VERBS = /^(?:add|commit|status|diff|log|show|rev-parse|fetch|pull|merge|rebase|checkout|switch|branch|stash|rm|mv|restore|cherry-pick|revert|push|describe|ls-files|blame)$/;
+
+// A folder that every shell resolves as this reader does: no wildcard, no PowerShell drive such as `Env:`, and no bare
+// name while CDPATH can send it elsewhere. A quoted one was replaced by plainLine, so it asks.
+const plainFolder = (w) => /^(?:[A-Za-z]:[\\/]|[\\/]|\.{1,2}(?:[\\/]|$)|~[\\/]|\w)[^*?[\]:]*$/.test(w) && (/^(?:[A-Za-z]:|[\\/.~])/.test(w) || !process.env.CDPATH);
+
+// The one shape that can be proven: an optional `cd <folder>`, then git commands that leave the settings alone (and
+// `echo`), joined by `&&` only, so each runs in the same shell and only after the one before it worked. The end may be
+// `2>&1`, with or without `| tail -5` or `| head -5`. This is a list of what is allowed, not of what is dangerous: a
+// wrapper, a script, another program, a variable, `;`, `||`, a pipe or a redirection can change what the push sees.
+function plainLine(text) {
+  if (text.length > 20000) return false;
+  // quoted text is data; the commit message `"$(cat <<'EOF' ... EOF)"` is the one substitution that only prints
+  const unquoted = text.replace(/"\$\(cat <<-?[ \t]*(['"])(\w+)\1\n[^]*?\n[ \t]*\2\n?[ \t]*\)"|'[^']*'|"(?:[^"\\$`]|\\[^])*"/g, "Q");
+  const bare = unquoted.trim().replace(/[ \t]+2>&1(?:[ \t]*\|[ \t]*(?:tail|head)(?:[ \t]+-(?:n[ \t]*)?\d+)?)?$/, "").replace(/&&/g, " ");
+  if (/[(){}`$%"';|&<>\n]|(^|\s)#/.test(bare)) return false;
+  return commands(unquoted).every((words, i, all) => {
+    if (words[0] === "git") return CALM_VERBS.test(words[gitVerbAt(words.slice(1)) + 1] || "");
+    return words[0] === "echo" || (words[0] === "cd" && i === 0 && words.length === 2 && plainFolder(words[1])) || (i === all.length - 1 && /^(?:tail|head)$/.test(words[0]));
+  });
+}
+
+function pushAsk(p, at, ctx) {
+  const unclear = (what, fix) => ({ why: `pushes to a remote, and ${what}`, kind: "push", fix });
+  const globals = p.args.slice(0, at);
+  const args = p.args.slice(at + 1).filter((w) => w !== "2>&1");   // plainLine allows no other redirection
+  const refs = [];
+  // Advice may only repeat a push that loses nothing when it is spelled out again.
+  const bareArgs = args.every((w) => !w.startsWith("-") || /^(?:-[qv]+|--quiet|--verbose)$/.test(w)) && !globals.length && !ctx.went;
+  for (let i = 0; i < args.length; i++) {
+    if (/^(?:-o|--push-option)$/.test(args[i])) i++;
+    else if (!/^-./.test(args[i])) refs.push(args[i]);
+    else if (!PUSH_PLAIN_OPTS.test(args[i])) return unclear(`${args[i].split("=")[0]} can touch more than one branch or a tag`);
+  }
+  if (!ctx.git || ctx.dir === null) return unclear("the target could not be checked; run it as a plain `git push <remote> <branch>`");
+  // `-C` included: the branch this line switched to is the one in this folder, not in that one.
+  if (globals.length) return unclear("git options before `push` can change the folder or the target", "Use `cd <folder> && git push <remote> <branch>`");
+  const { dir } = ctx;
+  const git = (...a) => { const t = ctx.git(a, dir); return typeof t === "string" ? t.trim() : null; };
+  const has = (ref) => git("rev-parse", "--verify", "--quiet", ref) !== null;
+
+  // One read of every setting that can redirect a push. Sections and names are case-insensitive, the middle part is not.
+  const settings = new Map();
+  for (const entry of nulList(ctx.git(["config", "--null", "--get-regexp", "^(remote|branch|push|url)\\."], dir) || "")) {
+    const cut = entry.indexOf("\n");
+    const key = (cut < 0 ? entry : entry.slice(0, cut)).replace(/^[^.]+|[^.]+$/g, (w) => w.toLowerCase());
+    settings.set(key, [...(settings.get(key) || []), cut < 0 ? "true" : entry.slice(cut + 1)]);
+  }
+  const get = (key) => settings.get(key)?.at(-1);
+  const on = (key) => settings.has(key) && !/^(?:false|no|off|0|)$/i.test(get(key));
+
+  const current = ctx.branch || (ctx.moved ? null : git("symbolic-ref", "--quiet", "--short", "HEAD"));
+  const remote = refs.shift() || (current && (get(`branch.${current}.pushremote`) || get("remote.pushdefault") || get(`branch.${current}.remote`))) || "origin";
+  if (settings.get(`remote.${remote}.url`)?.length !== 1) return unclear("the remote is not one this repository has set up");
+  const address = get(`remote.${remote}.url`);
+  if ((settings.get(`remote.${remote}.pushurl`) || []).some((u) => u !== address) || [...settings.keys()].some((k) => /^url\..*\.pushinsteadof$/.test(k))) return unclear("the remote pushes to another address");
+  if (settings.has(`remote.${remote}.push`) || on(`remote.${remote}.mirror`) || on("push.followtags") || /^(?:on-demand|only)$/i.test(get("push.recursesubmodules") || "")) {
+    return unclear("push settings in this repository can add other targets");
+  }
+  // The remote's default branch, as the last clone or `git remote set-head` saw it. A repository made with `git init` has none.
+  const known = git("symbolic-ref", "--quiet", "--short", `refs/remotes/${remote}/HEAD`);
+  if (!known) return unclear("its main branch is not known here", `Run this once, then push again: git remote set-head ${remote} --auto`);
+  const isMain = (branch) => MAIN_NAME.test(branch) || known.toLowerCase() === `${remote}/${branch}`.toLowerCase();
+
+  const mode = (get("push.default") || "simple").toLowerCase();
+  if (!refs.length) {
+    if (!current) return unclear("the current branch is not certain; name the branch");
+    if (!/^(?:simple|current|upstream|tracking)$/.test(mode)) return unclear("push.default can send more than the current branch");
+    refs.push("HEAD");
+  }
+  for (const ref of refs) {
+    const [src, given, more] = ref.split(":");
+    if (more !== undefined || !REF_NAME.test(src) || (given !== undefined && !REF_NAME.test(given))) return unclear(src ? "the target is not one plain branch name" : "it deletes a branch there");
+    const head = /^(?:HEAD|@)$/.test(src);
+    if (head && !current && !given) return unclear("the current branch is not certain; name the branch");
+    const full = /^refs\/heads\//.test(src);
+    const from = head ? current : src.replace(/^refs\/heads\//, "");
+    // With push.default=upstream a source with no target goes to its upstream, which can be main.
+    const follows = !given && /^(?:upstream|tracking)$/.test(mode);
+    const upstream = follows && !ctx.made.has(from) ? get(`branch.${from}.merge`) : undefined;
+    if (follows && !upstream) return unclear(`the upstream of ${from} is not certain`, `Write the target in full: git push ${remote} ${from}:refs/heads/${from}`);
+    const target = given || upstream || (head ? `refs/heads/${from}` : src);
+    const to = target.replace(/^refs\/heads\//, "");
+    if (/^refs\//.test(to) || (!head && /^refs\//.test(from))) return unclear("the target is not a branch");
+    if (isMain(to)) return { why: `pushes to ${to}, the main branch`, kind: "push-main", retry: bareArgs && refs.length === 1 && /^(?:main|master)$/.test(to) ? `git push ${remote} ${from === to ? to : `${src}:${to}`}` : "" };
+    if (!head && !ctx.made.has(from) && !has(`refs/heads/${from}`)) return unclear(`${from} is not a branch here`);
+    // a short name can also be a tag, which often starts a release
+    if (!head && !full && has(`refs/tags/${from}`)) return unclear(`${from} is also a tag`);
+    // git looks a short destination up on the remote, tags included, and nothing here shows what is there now
+    if (given && !/^refs\/heads\//.test(given)) return unclear(`${to} may not be a branch there`, `Write the target in full: git push ${remote} ${src}:refs/heads/${to}`);
+  }
+  return null;
+}
+
+// Keeps ctx true for the next command on the line: `cd`, and git verbs that change the branch. `ctx.git` becomes null
+// when a verb could have changed the settings or the tags, and then every later push asks.
+function follow(p, ctx) {
+  if (CD_RE.test(p.tool)) { ctx.dir = moveTo(ctx.dir, cdTarget(p.args)); ctx.went = true; return; }
+  if (p.tool !== "git") return;
+  const at = gitVerbAt(p.args);
+  const verb = (p.args[at] || "").toLowerCase();
+  if (!CALM_VERBS.test(verb)) ctx.git = null;
+  if (!/^(?:checkout|switch|branch|rebase|stash)$/.test(verb)) return;
+  ctx.moved = true;
+  ctx.branch = null;
+  const rest = p.args.slice(at + 1);
+  const flag = rest.findIndex((w) => (verb === "checkout" && /^-[bB]$/.test(w)) || (verb === "switch" && /^(?:-[cC]|--create|--force-create)$/.test(w)));
+  if (at !== 0) return;       // `git -C elsewhere ...` says nothing about this folder
+  if (flag >= 0 && rest[flag + 1]) ctx.made.add(rest[flag + 1]);
+  if (flag === 0 && rest.length <= 3) ctx.branch = rest[1] || null;     // `git checkout -b x [start]`
+  else if (/^(?:checkout|switch)$/.test(verb) && rest.length === 1 && REF_NAME.test(rest[0]) && ctx.git && ctx.dir !== null
+    && ctx.git(["rev-parse", "--verify", "--quiet", `refs/heads/${rest[0]}`], ctx.dir) !== null) ctx.branch = rest[0];
+}
+
+// Index of the git verb: after the global options and their values.
+function gitVerbAt(args) {
+  let k = 0;
+  for (; k < args.length && args[k].length > 1 && args[k].startsWith("-"); k++) if (GIT_VALUE_OPTS.test(args[k])) k++;
+  return k;
+}
+
+// The first command that should wait for the user's go-ahead (ASK_RULES, pushAsk), looking inside `bash -c` bodies too,
+// or null. Call it only after judge() found nothing to deny. Without `ctx` no repository can be read, so a push asks.
+export function askFor(command, depth = 0, ctx = { git: null, dir: null }) {
+  ctx.made ??= new Set();
+  if (ctx.git && !plainLine(String(command))) ctx.git = null;
+  let other = null;
   for (const words of commands(command)) {
     const p = parseCommand(words);
     if (!p) continue;
-    if (!hasFlag(p, /^--(?:dry-?run(?:=(?!none$|false$).*)?|help)$/i)) {
+    if (p.tool === "git" && (!hasFlag(p, /^--(?:dry-run|help)$/) || hasFlag(p, /^--no-dry-run$/))) {
+      const at = gitVerbAt(p.args);
+      if ((p.args[at] || "").toLowerCase() === "push" && !p.args.slice(at + 1).some((w) => /^-[a-zA-Z]*n[a-zA-Z]*$/.test(w))) {
+        const hit = pushAsk(p, at, ctx);
+        if (hit) return { rule: p.words.join(" ").slice(0, 200), ...hit };
+      }
+    }
+    follow(p, ctx);
+    if (!other && !hasFlag(p, /^--(?:dry-?run(?:=(?!none$|false$).*)?|help)$/i)) {
       for (const rule of ASK_RULES) {
         if (!rule.tools.includes(p.tool)) continue;
         if (rule.paths && !rule.paths.some((path) => hasPath(p, path))) continue;
         if ((rule.when && !rule.when(p)) || (rule.unless && rule.unless(p))) continue;
-        return { rule: p.words.join(" ").slice(0, 200), why: rule.why };
+        other = { rule: p.words.join(" ").slice(0, 200), why: rule.why };
+        break;
       }
     }
     const inner = depth < 3 ? innerLine(p) : null;
     if (inner) {
+      // another shell, another machine, or words put together at run time: a push in there always asks
       const hit = askFor(inner, depth + 1);
-      if (hit) return { rule: p.words.join(" ").slice(0, 200), why: hit.why };
+      const shown = hit && { ...hit, rule: p.words.join(" ").slice(0, 200) };
+      if (/^push/.test(hit?.kind || "")) return shown;
+      other ??= shown;
     }
   }
-  return null;
+  return other;
 }
 
 // git global options that take the next word as their value; every other option before the verb stands alone.
@@ -718,7 +881,9 @@ function wordDeny(command, cwd, git, dir, depth = 0) {
       run = ["git", ...run.slice(k)];
     }
     const line = run.map((w) => (/\s/.test(w) ? "ARG" : w.replace(/\\/g, ""))).join(" ");
+    const cleanup = checkCleanup(line, String(command));
     for (const rule of RULES) {
+      if (cleanup) break;
       const hit = rule.re instanceof RegExp ? rule.re.exec(line)?.index === 0 : p.tool === "git" && rule.re.test(line);
       if (hit) return { rule: words.join(" ").slice(0, 200), why: rule.why };
     }
@@ -746,9 +911,31 @@ export const DENY_ADVICE =
   "(stash first, --force-with-lease, backup, dry run) and let them run it in their own terminal. " +
   "Off switch for a deliberate session: BOSSKU_GUARD=off.";
 export const ASK_ADVICE =
-  "Push, merge, publish and deploy wait for the user's go-ahead. Approve to run it. If no one can answer this " +
+  "A push to main, a merge, a publish and a deploy wait for the user's go-ahead. Approve to run it. If no one can answer this " +
   "prompt, stop and give the user the exact command instead of working around it. " +
   "Off switch for an approved autonomous loop: BOSSKU_GUARD_ASK=off.";
+
+// In bypass mode Claude Code documents a prompt only for a `permissions.ask` rule in settings. These are the rules the
+// installer adds (ASK_RULES in bossku/hooks.py is the same list as `Bash(...)`; tests/hooks.test.mjs compares them).
+export const SETTINGS_ASK = ["git push * main", "git push * master", "git push *:main", "git push *:master", "git push * refs/tags/*", "git push * --delete *"];
+const globRe = (g) => new RegExp(`^${g.split("*").map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[^]*")}$`);
+// The rules that are in the user's settings now: a plugin-only install has none.
+const MANAGED = { win32: "C:/Program Files/ClaudeCode/managed-settings.json", darwin: "/Library/Application Support/ClaudeCode/managed-settings.json" }[process.platform] || "/etc/claude-code/managed-settings.json";
+function installedAsk() {
+  try {
+    if (fs.existsSync(MANAGED) && JSON.parse(fs.readFileSync(MANAGED, "utf8")).allowManagedPermissionRulesOnly) return [];
+    const file = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude"), "settings.json");
+    const ask = JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")).permissions?.ask;
+    return SETTINGS_ASK.filter((g) => Array.isArray(ask) && ask.includes(`Bash(${g})`)).map(globRe);
+  } catch {
+    return [];
+  }
+}
+// Will every push on this line get the card from those rules?
+function cardShows(tool, command, rules) {
+  const pushes = segments(command).map((s) => s.trim()).filter((s) => /\bgit\b/i.test(s) && /\bpush\b/i.test(s));
+  return tool === "Bash" && pushes.length > 0 && pushes.every((s) => rules.some((re) => re.test(s)));
+}
 
 // What the guard decides for one shell command: { decision: "deny" | "ask", rule, why, reason } or null. Every host
 // adapter (Claude Code, Codex, Cursor, OpenCode) calls this, so the rules stay in one place.
@@ -758,15 +945,15 @@ export function decide(command, cwd) {
   if (hit?.decision === "ask") return { ...hit, reason: `BosskuAI guard: ${hit.why}.` };
   if (hit) return { decision: "deny", ...hit, reason: `BosskuAI guard denied: ${hit.rule}  (${hit.why}). ${DENY_ADVICE}` };
   if (isOff("BOSSKU_GUARD_ASK")) return null;
-  const ask = askFor(command);
-  if (ask) return { decision: "ask", ...ask, reason: `BosskuAI guard: ${ask.rule}  (${ask.why}). ${ASK_ADVICE}` };
+  const ask = askFor(command, 0, { git: budgetedGit(cwd), dir: cwd === undefined ? process.cwd() : cwd });
+  if (ask) return { decision: "ask", ...ask, reason: `BosskuAI guard: ${ask.rule}  (${ask.why}). ${ask.fix ? ask.fix + ". " : ""}${ASK_ADVICE}` };
   return null;
 }
 
 // Codex and OpenCode 1 cannot ask from a hook (an "ask" fails open in Codex), so an ask rule refuses there and says how
 // to go ahead.
 export const CODEX_ASK_ADVICE =
-  "Push, merge, publish and deploy wait for the user's go-ahead, and this tool cannot ask from a hook, so this was " +
+  "A push to main, a merge, a publish and a deploy wait for the user's go-ahead, and this tool cannot ask from a hook, so this was " +
   "refused. Give the user the exact command to run, or, for an approved autonomous loop, they can set " +
   "BOSSKU_GUARD_ASK=off.";
 
@@ -793,6 +980,17 @@ export function reply(host, input, seen = () => {}) {
   const verdict = decide(command, input.cwd);
   if (!verdict) return null;
   seen(verdict);
+  // A push that needs the user but would get no card in bypass mode is sent back to be spelled out.
+  if (host === "claude" && input.permission_mode === "bypassPermissions" && /^push/.test(verdict.kind || "")) {
+    const rules = installedAsk();
+    if (!cardShows(tool, command, rules)) {
+      const how = verdict.retry && cardShows("Bash", verdict.retry, rules)
+        ? `Run exactly this, on its own, with the Bash tool, so the user gets the confirm card: ${verdict.retry}`
+        : verdict.fix || "If it is meant for a PR branch, run it as a plain `git push <remote> <branch>`. Otherwise no confirm card can be shown for it "
+          + "in bypass mode, so give the user this exact command to run themselves.";
+      return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: `BosskuAI guard: this ${verdict.why}. ${how}` } };
+    }
+  }
   const codexAsk = host === "codex" && verdict.decision === "ask";
   return {
     hookSpecificOutput: {
@@ -809,6 +1007,7 @@ export function ruleLabel(why) {
   const text = String(why || "");
   if (/^would commit credential file/.test(text)) return "would commit a credential file";
   if (/^recursive delete of /.test(text)) return "recursive delete outside the project or of a protected path";
+  if (/^pushes to /.test(text)) return /the main branch$/.test(text) ? "pushes to the main branch" : "pushes to a remote, target not a plain PR branch";
   return text.slice(0, 120);
 }
 
@@ -817,7 +1016,7 @@ if (isMain(import.meta.url)) {
   const host = at > 0 ? String(process.argv[at + 1] || "").toLowerCase() : "claude";
   let input = {};
   try {
-    input = readStdinJson();
+    input = await readStdinJson();
     const out = reply(host, input, (verdict) => logEvent(input, "guard", verdict.decision, { rule: ruleLabel(verdict.why), host }));
     if (out) emit(out);
   } catch (e) {

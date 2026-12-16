@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { errorText, isMain, isScratch, logEvent, pluginRoot, projectKey, segments, toPosix } from "../hooks/_lib.mjs";
-import { askFor, decide, isSecretFile, judge, ruleLabel, RULES } from "../hooks/guard.mjs";
+import { askFor, decide, isSecretFile, judge, ruleLabel, RULES, SETTINGS_ASK } from "../hooks/guard.mjs";
 import { newSkips, slopLint, syntaxCheck, which } from "../hooks/post-edit.mjs";
 import { viewports } from "../scripts/shot.mjs";
 import { analyze, tailLines } from "../hooks/stop-gate.mjs";
@@ -57,6 +57,11 @@ const DENY = [
   "git restore src/app.ts",
   "git branch -D feature",
   "git stash drop",
+  "git filter-branch --tree-filter 'rm -f x' HEAD",
+  "git filter-repo --path src",
+  "git reflog expire --expire=now --all",
+  "git reflog delete HEAD@{1}",
+  "git gc --aggressive --prune=now",
   "rm -rf /",
   "rm -rf ~",
   "rm -rf /etc/nginx",
@@ -170,6 +175,10 @@ const ALLOW = [
   "git clean -n",
   "git branch -d merged",
   "git stash list",
+  "git reflog",
+  "git reflog show main",
+  "git gc",
+  "git gc --prune=2.weeks.ago",
   "rm -rf node_modules",
   "rm -rf ./dist",
   "rm -rf build coverage",
@@ -211,6 +220,10 @@ const ALLOW = [
   "env NODE_ENV=test npm test",
   // words inside one quoted argument are text, not a command
   'grep -n "shutdown" app.log',
+  'rg -n "git reflog expire" docs',
+  "grep -rn 'git filter-branch' docs",
+  "git filter-branch --help",
+  "git reflog expire --dry-run --all",
   'git log --grep="reset --hard"',
   'echo "nice rm -rf build"',
   "git --no-optional-locks status",
@@ -403,12 +416,220 @@ test("guard asks before push, merge, publish, deploy and infra-destroy", () => {
   for (const cmd of NO_ASK) assert.equal(askFor(cmd), null, `expected no ask: ${cmd}`);
 });
 
+// A throwaway repo with a bare remote: main is the default branch, `feat` is checked out.
+function pushRepo() {
+  const dir = tmpdir();
+  const git = (cwd, ...args) => {
+    const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd, encoding: "utf8" });
+    assert.equal(r.status, 0, `git ${args.join(" ")}: ${r.stderr}`);
+  };
+  const bare = path.join(dir, "remote.git");
+  const work = path.join(dir, "work");
+  git(dir, "init", "-q", "--bare", "-b", "main", bare);
+  git(dir, "init", "-q", "-b", "main", work);
+  fs.writeFileSync(path.join(work, "a.txt"), "a");
+  git(work, "add", "a.txt");
+  git(work, "commit", "-q", "-m", "a");
+  git(work, "remote", "add", "origin", bare);
+  git(work, "push", "-q", "-u", "origin", "main");
+  git(work, "remote", "set-head", "origin", "--auto");
+  git(work, "tag", "v1.0.0");
+  git(work, "checkout", "-q", "-b", "feat");
+  return { dir, work, git: (...args) => git(work, ...args) };
+}
+const gitOnPath = spawnSync("git", ["--version"]).status === 0;
+
+test("guard: a push to a PR branch runs without a question, a push to main asks", { skip: !gitOnPath && "git is not installed" }, () => {
+  const { dir, work, git } = pushRepo();
+  const free = [
+    "git push", "git push origin", "git push -u origin feat", "git push origin HEAD", "git push origin feat:refs/heads/feat",
+    "git push origin HEAD:refs/heads/feat", "git push --force-with-lease origin feat", "git push -o ci.skip origin feat",
+    "git push origin feat 2>&1 | tail -5", "git push origin feat 2>&1", "git push 'origin' 'feature/fix!docs'",
+    "git checkout -b fresh && git push -u origin HEAD", "git switch -c fresh && git add -A && git commit -m x && git push -u origin HEAD", "git add -A && git commit -m 'x' && git push -u origin feat",
+    "git checkout -b next && git push -u origin next", "git switch -c next && git push origin next",
+    `cd ${work.replace(/\\/g, "/")} && git push origin feat`,
+    "git push origin feature/fix+docs", "git push origin refs/heads/feature/fix+docs",
+    "git commit -m \"$(cat <<'EOF'\nfix(x): it's done (really) $5\nEOF\n)\" && git push origin feat",
+  ];
+  git("branch", "feature/fix+docs");
+  git("branch", "feature/fix!docs");
+  const ask = [
+    "git push origin main", "git push origin HEAD:main", "git push origin feat:refs/heads/main", "git push origin feat main",
+    "git push origin Main", "git push --force-with-lease origin main", "git push origin feat:master",
+    "bash -c 'git push origin main'", "timeout 60 git push origin main",
+    // a target that cannot be read, or is more than one branch
+    "git push --no-verify origin feat", "git push --all origin", "git push --mirror", "git push --tags", "git push --follow-tags origin feat", "git push origin v1.0.0",
+    "git push origin tag v1.0.0", "git push origin $BRANCH", "git push origin $(git branch --show-current)",
+    "git push origin 'refs/heads/*:refs/heads/*'", "git push origin nosuchbranch",
+    // removing a branch on the remote
+    "git push origin --delete feat", "git push -d origin feat", "git push origin :feat",
+    // the branch at push time is not the branch now
+    "git checkout main && git push", "git switch main; git push origin HEAD", "git branch -M main && git push",
+    "git merge feat && git checkout - && git push",
+    // another destination
+    "git push https://example.com/x.git feat", "git push ../other.git feat", "git -c push.default=matching push",
+    "git -c remote.origin.push=feat:main push", "git subtree push --prefix=x origin feat",
+    "cd \"$(mktemp -d)\" && git push",
+    // the shell can change what the push sees
+    "GIT_DIR=../other/.git git push origin feat", "export GIT_DIR=x; git push origin feat", "env GIT_DIR=x git push origin feat",
+    "(cd ../x && git checkout main); git push origin HEAD", "false || git push origin feat", "if true; then git push origin feat; fi",
+    "git checkout main & git push origin HEAD", "bash -c 'git push origin feat'", "timeout 60 git push origin feat",
+    "git config remote.origin.push feat:main && git push origin feat", "git remote set-url origin ../x && git push origin feat",
+    "git wip && git push origin feat", "git tag feat && git push origin feat", "alias git=x; git push origin feat",
+    "git push origin feat:heads/main", "git push origin HEAD:heads/main", "git push --force-with-lease origin feat:heads/main",
+    "git push origin feat:tags/rel", "git push --force-with-lease=refs/tags/rel:abc origin feat", "git push origin heads/main",
+    "git push 2>/dev/null origin feat:main", "git push origin feat 2>&1 feat:main", "git push >log origin feat:main",
+    "timeout 60 git checkout -q main && git push origin HEAD", "bash -c 'git checkout -q main' && git push",
+    "echo main | xargs git checkout -q && git push", "gh pr checkout 12 && git push", "cd ../other | cat; git push origin HEAD",
+    "test -f nope && cd ../other; git push", "# don't\n(cd ../other)\n# won't\ngit push origin HEAD", "npm test && git push origin feat",
+    "declare -x GIT_DIR=../m/.git; git push origin HEAD", "read GIT_DIR < p; git push origin HEAD", "Push-Location ../m; git push origin HEAD",
+    "Set-Content Env:GIT_DIR ../m/.git; git push origin HEAD", "printf 'x' >> .git/config && git push origin feat",
+    "echo 'ref: refs/heads/main' > .git/HEAD && git push origin HEAD", "git push --dry-run --no-dry-run origin main",
+    "git add -A && cd ../other && git push", "gh pr create --fill && git push origin HEAD:main",
+    // found by running random lines for real: the branch made here is not the branch over there
+    "git checkout -b nb && git -C ../other push origin HEAD", "git switch feat && git -C ../other push -u origin", "git -C . push origin feat",
+    "git -C ../other checkout -b nb && git push origin nb",
+    "cd nowhere; git push origin HEAD", "cd sub | git push origin HEAD", "git push origin > out.txt main", "git push origin feat > log main",
+    "git push origin feat | tee main", "git push origin feat &", "git push origin feat\ngit push origin main", "git push origin feat:feat",
+    "git push origin HEAD:newname", "git push --exec=/tmp/x origin feat", "git --exec-path=/tmp push origin feat",
+  ];
+  for (const cmd of free) assert.equal(decide(cmd, work), null, `expected no question: ${cmd}`);
+  for (const cmd of ask) assert.equal(decide(cmd, work)?.decision, "ask", `expected a question: ${cmd}`);
+  // repository settings that redirect or widen a push
+  for (const [key, value] of [["remote.origin.push", "feat:main"], ["remote.origin.pushurl", "../elsewhere.git"], ["remote.origin.mirror", "true"],
+    ["push.followTags", "true"], ["push.recurseSubmodules", "on-demand"], ["url.x:.pushInsteadOf", "y:"]]) {
+    git("config", key, value);
+    assert.equal(decide("git push origin feat", work)?.decision, "ask", `with ${key}`);
+    git("config", "--unset-all", key);
+  }
+  git("config", "--add", "remote.origin.url", "../second.git");
+  assert.equal(decide("git push origin feat", work)?.decision, "ask", "two addresses");
+  git("config", "--unset", "remote.origin.url", "second");
+  git("remote", "set-head", "origin", "--delete");
+  assert.match(decide("git push origin feat", work)?.reason || "", /set-head origin --auto/, "the main branch is not known");
+  git("remote", "set-head", "origin", "main");
+  git("remote", "add", "my.fork", "../fork.git");
+  git("symbolic-ref", "refs/remotes/my.fork/HEAD", "refs/remotes/my.fork/main");
+  assert.equal(decide("git push my.fork feat", work), null, "a remote name with a dot");
+  git("push", "-q", "origin", "feat");
+  assert.equal(decide("git push origin HEAD:feat", work)?.decision, "ask", "seen there once is not proof of what is there now");
+  git("checkout", "-q", "main");
+  for (const cmd of ["git switch feat && git push", "git checkout feat && git push origin HEAD"]) assert.equal(decide(cmd, work), null, cmd);
+  for (const cmd of ["git switch nosuch && git push", "git checkout a.txt && git push", "git -C ../w2 checkout feat && git push"]) assert.equal(decide(cmd, work)?.decision, "ask", cmd);
+  git("checkout", "-q", "feat");
+  process.env.CDPATH = "..";
+  assert.equal(decide("cd sub && git push origin feat", work)?.decision, "ask", "CDPATH can send a bare name elsewhere");
+  delete process.env.CDPATH;
+  for (const cmd of ["cd w* && git push origin feat", "cd Env: && git push origin feat"]) assert.equal(decide(cmd, work)?.decision, "ask", cmd);
+  git("tag", "feat");
+  assert.equal(decide("git push origin feat", work)?.decision, "ask", "a tag with the same name");
+  assert.equal(decide("git push origin refs/heads/feat:refs/heads/feat", work), null, "spelled out, so not the tag");
+  git("tag", "-d", "feat");
+  assert.equal(decide("git push origin feat", work), null, "back to plain");
+  // plain force stays refused everywhere
+  assert.equal(decide("git push --force origin feat", work).decision, "deny");
+  // the same bare command on main asks
+  git("checkout", "-q", "main");
+  for (const cmd of ["git push", "git push origin", "git push origin HEAD"]) assert.equal(decide(cmd, work)?.decision, "ask", `on main: ${cmd}`);
+  // a feature branch that tracks main and pushes to its upstream lands on main
+  git("checkout", "-q", "-b", "track", "origin/main");
+  git("config", "push.default", "upstream");
+  for (const cmd of ["git push", "git push origin track", "git push origin refs/heads/track", "git push origin HEAD",
+    "git checkout -b nb2 origin/main && git push origin nb2", "git checkout -b nb2 origin/main && git push -u origin HEAD"]) {
+    assert.equal(decide(cmd, work)?.decision, "ask", `the upstream is main: ${cmd}`);
+  }
+  assert.equal(decide("git push origin track:refs/heads/track", work), null, "the target is spelled out");
+  // a default branch with another name counts as main
+  git("config", "--unset", "push.default");
+  git("checkout", "-q", "-b", "develop");
+  git("push", "-q", "origin", "develop");
+  git("remote", "set-head", "origin", "develop");
+  assert.equal(decide("git push origin develop", work)?.decision, "ask", "the remote's default branch");
+  // outside a repo nothing can be checked
+  assert.equal(decide("git push", dir)?.decision, "ask");
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// The guard reads a command; git and the shell run it. Only running it shows that both agree, so this does.
+test("guard: random lines that run without a question never move main or a tag", { skip: (!gitOnPath && "git is not installed") || (process.platform === "win32" && "slow on Windows: node tests/push-fuzz.mjs") }, () => {
+  const r = spawnSync(process.execPath, [path.join(ROOT, "tests", "push-fuzz.mjs"), "500", "20261216"], { encoding: "utf8", env: { ...process.env, CALM: "1" } });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+test("guard: in bypass mode a push to main is spelled out, so the settings rule shows the card", { skip: !gitOnPath && "git is not installed" }, () => {
+  const { dir, work, git } = pushRepo();
+  const home = path.join(dir, "claude");
+  fs.mkdirSync(home);
+  const settings = (ask) => fs.writeFileSync(path.join(home, "settings.json"), JSON.stringify({ permissions: { ask } }));
+  settings(SETTINGS_ASK.map((g) => `Bash(${g})`));
+  const say = (command, permission_mode, tool_name = "Bash") => {
+    const { out } = run("guard.mjs", { tool_name, tool_input: { command }, cwd: work, permission_mode }, { CLAUDE_CONFIG_DIR: home });
+    return out ? JSON.parse(out).hookSpecificOutput : null;
+  };
+  for (const cmd of ["git push origin main", "git push -u origin main", "git push origin feat:main", "git add -A && git push origin main",
+    "git push origin refs/tags/v1.0.0", "git push origin --delete feat"]) {
+    assert.equal(say(cmd, "bypassPermissions").permissionDecision, "ask", `a settings rule shows the card: ${cmd}`);
+  }
+  for (const cmd of ["git push origin main 2>&1 | tail -3", "git push origin main --force-with-lease", "bash -c 'git push origin main'",
+    "git push origin v1.0.0", "git push --tags", "git push origin Main", "git push origin 'main'", "git push origin main && git push --all origin"]) {
+    const hit = say(cmd, "bypassPermissions");
+    assert.equal(hit.permissionDecision, "deny", `no card would show: ${cmd}`);
+    // what it advises must itself get the card
+    const retry = /confirm card: (git push [^(].*)$/.exec(hit.permissionDecisionReason)?.[1];
+    if (retry) assert.equal(say(retry, "bypassPermissions").permissionDecision, "ask", `advice that works: ${retry}`);
+  }
+  assert.match(say("git push origin feat:main 2>&1", "bypassPermissions").permissionDecisionReason, /git push origin feat:main$/, "the source stays");
+  assert.equal(say("git push origin feat", "bypassPermissions"), null, "a PR branch runs");
+  for (const cmd of ["npm publish; git push --all origin", "gh pr create --fill && git push origin main 2>&1"]) {
+    assert.equal(say(cmd, "bypassPermissions").permissionDecision, "deny", `another question must not hide the push: ${cmd}`);
+  }
+  for (const cmd of [`git -C ${work.replace(/\\/g, "/")} push origin HEAD:main 2>&1`, `cd ${work.replace(/\\/g, "/")} && git push origin main 2>&1`]) {
+    assert.doesNotMatch(say(cmd, "bypassPermissions").permissionDecisionReason, /confirm card:/, `advice never drops the folder: ${cmd}`);
+  }
+  assert.equal(say("git push origin main", "bypassPermissions", "PowerShell").permissionDecision, "deny", "the settings rules are for Bash");
+  assert.doesNotMatch(say("git push --force-with-lease origin HEAD:main 2>&1", "bypassPermissions").permissionDecisionReason, /confirm card:/, "advice never drops an option");
+  git("remote", "set-head", "origin", "--delete");
+  assert.match(say("git push origin feat", "bypassPermissions").permissionDecisionReason, /git remote set-head origin --auto$/, "advice that ends the refusal");
+  git("remote", "set-head", "origin", "main");
+  settings([]);
+  const bare = say("git push origin main", "bypassPermissions");
+  assert.equal(bare.permissionDecision, "deny", "a plugin-only install has no settings rule, so no card would show");
+  assert.match(bare.permissionDecisionReason, /give the user this exact command/);
+  settings(SETTINGS_ASK.map((g) => `Bash(${g})`));
+  git("checkout", "-q", "main");
+  const hidden = say("git push", "bypassPermissions");
+  assert.equal(hidden.permissionDecision, "deny", "no settings rule can see where a bare push goes");
+  assert.match(hidden.permissionDecisionReason, /git push origin main$/);
+  assert.equal(say("git push", "default").permissionDecision, "ask", "other modes show the card themselves");
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("guard: the shared test container can be cleaned up, other containers cannot", () => {
+  for (const cmd of [
+    "docker stop app-check", "docker rm -f app-check", "docker rm -f app-check 2>/dev/null || true", "docker rm -f app-check app-check-web-1", "docker kill app-check",
+    "docker stop -t 5 app-check && docker rm -f app-check", "docker container rm -f app-check",
+  ]) assert.equal(judge(cmd, CWD), null, `expected allow: ${cmd}`);
+  for (const cmd of [
+    "docker stop app", "docker rm -f app-check app", "docker rm -f app-checkout", "docker volume rm app_pgdata",
+    "docker rm -f $(docker ps -aq)", "docker rm -f app-check; docker stop app", "docker stop app-check $X",
+    "docker volume rm app-check_pgdata", "docker rm -fv app-check", "docker --context prod rm -f app-check", "docker rm -f check",
+    "DOCKER_HOST=tcp://x docker rm -f app-check", "export DOCKER_HOST=tcp://p; docker rm -f app-check", "docker context use prod && docker rm -f app-check", "docker stop `docker ps -q` app-check",
+  ]) assert.ok(judge(cmd, CWD), `expected deny: ${cmd}`);
+});
+
 test("guard ask check stays fast on a very long line", () => {
   const long = "echo " + "a".repeat(200000) + " && git status";
   const started = Date.now();
   assert.equal(askFor(long), null);
   assert.ok(askFor(long + " && git push origin main"));
   assert.ok(Date.now() - started < 1000, `took ${Date.now() - started} ms`);
+});
+
+test("guard: a long line of unfinished heredocs is judged quickly", () => {
+  const line = `git commit -m ${"\"$(cat <<'A'\n\n\n\n".repeat(1000)} && git push origin main`;
+  const started = Date.now();
+  assert.ok(decide(line.slice(0, 19900) + "\n git push origin main", CWD));
+  assert.ok(Date.now() - started < 3000, `took ${Date.now() - started} ms`);
 });
 
 test("guard decision: deny wins over ask, and each has its own off switch", () => {
@@ -1281,7 +1502,7 @@ test("event log: the guard records a deny and an ask by reason, never the comman
   const events = raw.split("\n").filter(Boolean).map((l) => JSON.parse(l));
   assert.deepEqual(events.map((e) => [e.hook, e.event, e.rule, e.host, e.session]), [
     ["guard", "deny", "destroys uncommitted changes", "claude", "s-2"],
-    ["guard", "ask", "pushes commits to a remote", "claude", "s-2"],
+    ["guard", "ask", "pushes to a remote, target not a plain PR branch", "claude", "s-2"],
   ]);
   assert.doesNotMatch(raw, /secret-branch|HEAD~3/);
   assert.equal(ruleLabel("would commit credential file(s) .env, id_rsa; add it to .gitignore"), "would commit a credential file");
@@ -1469,6 +1690,13 @@ test("guard: every settings deny entry is backed by a guard rule that matches it
       assert.ok(judge(sample, CWD), `judge allows ${sample}`);
     }
   }
+});
+
+test("guard: the installer's ASK_RULES in bossku/hooks.py are the rules the guard counts on", () => {
+  const py = fs.readFileSync(path.join(ROOT, "bossku", "hooks.py"), "utf8");
+  const block = py.match(/^ASK_RULES\s*=\s*\(([\s\S]*?)^\)/m);
+  assert.ok(block, "ASK_RULES = (...) not found in bossku/hooks.py");
+  assert.deepEqual([...block[1].matchAll(/"Bash\((.+?)\)"/g)].map((m) => m[1]), SETTINGS_ASK);
 });
 
 test("guard: the installer's DENY_RULES in bossku/hooks.py are exactly the perm strings", () => {

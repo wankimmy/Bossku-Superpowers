@@ -6,13 +6,34 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-export function readStdinJson() {
-  try {
-    const raw = fs.readFileSync(0, "utf8").replace(/^\uFEFF/, "");
-    return raw.trim() ? JSON.parse(raw) : {};
-  } catch {
-    return {};
-  }
+// Reads one JSON message and stops when it is complete, after `wait` ms without new data, or after `limit` ms in all. Waiting for the end of the
+// input instead would hold the hook until the host kills it whenever the host keeps the pipe open.
+export function readStdinJson(wait = 3000, limit = 6000) {
+  return new Promise((resolve) => {
+    const chunks = [];
+    let timer;
+    const parse = () => JSON.parse(Buffer.concat(chunks).toString("utf8").replace(/^\uFEFF/, ""));
+    const done = (value) => {
+      clearTimeout(timer);
+      clearTimeout(overall);
+      process.stdin.removeAllListeners("data").removeAllListeners("end").on("error", () => {});
+      process.stdin.pause();
+      process.stdin.unref?.();
+      resolve(value && typeof value === "object" ? value : {});
+    };
+    const finish = () => { try { done(parse()); } catch { done({}); } };
+    const arm = () => { clearTimeout(timer); timer = setTimeout(finish, wait); };
+    let closed = false;     // the last character that is not white space was a `}`
+    arm();
+    const overall = setTimeout(finish, limit);
+    process.stdin.on("error", finish).on("end", finish).on("data", (chunk) => {
+      chunks.push(chunk);
+      arm();
+      const last = chunk.toString("latin1").trimEnd().slice(-1);
+      if (last) closed = last === "}";
+      if (closed) try { done(parse()); } catch { /* more to come */ }
+    });
+  });
 }
 
 // Use native executables outside the hook and payload working directories.

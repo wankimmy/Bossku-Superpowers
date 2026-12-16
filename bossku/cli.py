@@ -7,7 +7,7 @@ from pathlib import Path
 
 from bossku import __version__
 from bossku.doctor import format_doctor_success, gather_doctor_issues, skill_listing_lines
-from bossku.hooks import install_hooks, read_hook_stdin, run_sync_hook, uninstall_hooks
+from bossku.hooks import install_hooks, read_hook_stdin, limited_sync, start_sync_hook, uninstall_hooks
 from bossku.brief import memory_brief, session_output
 from bossku.gate import gate_decision
 from bossku.hint import HOSTS, MAX_HINTS, _short, hook_output
@@ -105,7 +105,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_sync_hook = sub.add_parser(
         "sync-hook",
-        help="Internal: run from agent auto-sync hooks; reads project cwd from stdin JSON",
+        help="Internal: run from agent auto-sync hooks; reads project cwd from stdin JSON and syncs in the background",
         parents=[child],
     )
     p_sync_hook.add_argument("--project", type=Path, default=None)
@@ -273,7 +273,8 @@ def main(argv: list[str] | None = None) -> int:
             _emit(result, args.as_json, _sync_summary)
             return 0
         if args.command == "sync-hook":
-            result = run_sync_hook(project=args.project, home=home)
+            # A host waits for its hook, so without a named project the sync starts on its own and this answers at once.
+            result = limited_sync(args.project, home=home) if args.project else start_sync_hook(home=home)
             print(json.dumps(result, indent=2))
             return 0
         if args.command == "hooks":

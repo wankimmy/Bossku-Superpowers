@@ -7,10 +7,14 @@ import os
 import re
 import shutil
 import stat
+import subprocess
 import sys
+import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from bossku.filelock import locked
 from bossku.memory import sync_project
 from bossku.paths import atomic_write_bytes, user_config_dir
 
@@ -65,6 +69,16 @@ DENY_RULES = (
     "Bash(docker compose down:*)",
     "Bash(docker-compose down:*)",
     "Bash(docker system prune:*)",
+)
+# A push to main, a tag push and a branch delete show the user a confirm card. In bypass mode Claude Code promises a prompt only for these settings
+# rules, so the guard's own "ask" is backed by them (tests/hooks.test.mjs checks that they agree).
+ASK_RULES = (
+    "Bash(git push * main)",
+    "Bash(git push * master)",
+    "Bash(git push *:main)",
+    "Bash(git push *:master)",
+    "Bash(git push * refs/tags/*)",
+    "Bash(git push * --delete *)",
 )
 PLUGIN_NAMES = ("bossku-superpower", "bossku-ai")   # the current plugin name and the one it had before
 
@@ -174,15 +188,22 @@ def _strip_marker(entries: list, marker: str) -> list:
 
 
 def _drop_copies(entries: list, marker: str) -> list:
-    """The entries without the exact repeats of one this marker owns. Versions up to 2.15.1 did not know a `.cmd`
-    launcher as their own and added one more copy on every install. An entry that differs in any way (a timeout, a
-    second command beside ours) is not a copy and stays, so nothing a user wrote is lost."""
+    """The entries without the repeats of one this marker owns. Versions up to 2.15.1 did not know a `.cmd`
+    launcher as their own and added one more copy on every install. An entry that holds only our command is a repeat
+    whatever its label (`statusMessage`) says: the same command would run twice for one event. One with another
+    timeout, or a second command beside ours, stays, so nothing a user wrote is lost."""
+    def key(entry):
+        inner = entry.get("hooks") if isinstance(entry, dict) else None
+        if isinstance(inner, list) and len(inner) == 1 and isinstance(inner[0], dict):
+            return {**entry, "hooks": [{k: v for k, v in inner[0].items() if k != "statusMessage"}]}
+        return entry
+
     seen, out = [], []
     for entry in entries:
         if _owned(entry, marker):
-            if entry in seen:
+            if key(entry) in seen:
                 continue
-            seen.append(entry)
+            seen.append(key(entry))
         out.append(entry)
     return out
 
@@ -398,7 +419,7 @@ def _deny_ownership(home: Path, data: dict, hooks: dict) -> tuple[Path, set[str]
     except (ValueError, UnicodeError):
         record = {}
     saved = record.get("rules", []) if isinstance(record, dict) else []
-    owned = {r for r in DENY_RULES if isinstance(saved, list) and r in saved}
+    owned = {r for r in DENY_RULES + ASK_RULES if isinstance(saved, list) and r in saved}
     env = data.get("env")
     if not isinstance(env, dict) or _DENY_MARKER not in env:
         return path, owned, False
@@ -441,7 +462,12 @@ def _apply_harness(data: dict, hooks: dict, root: Path, owned: set[str]) -> bool
     missing = [rule for rule in DENY_RULES if rule not in deny]
     owned.update(missing)
     deny.extend(missing)
-    return changed or bool(missing)
+    ask = perms.get("ask")
+    ask = perms["ask"] = ask if isinstance(ask, list) else []
+    missing_ask = [rule for rule in ASK_RULES if rule not in ask]
+    owned.update(missing_ask)
+    ask.extend(missing_ask)
+    return changed or bool(missing or missing_ask)
 
 
 def _strip_harness(data: dict, hooks: dict, owned: set[str]) -> bool:
@@ -458,16 +484,17 @@ def _strip_harness(data: dict, hooks: dict, owned: set[str]) -> bool:
         else:
             del hooks[event]
     perms = data.get("permissions")
-    deny = perms.get("deny") if isinstance(perms, dict) else None
-    if isinstance(deny, list) and any(rule in deny for rule in owned):
-        changed = True
-        for rule in owned:
-            if rule in deny:
-                deny.remove(rule)
-        if not perms["deny"]:
-            del perms["deny"]
-        if not perms:
-            del data["permissions"]
+    for key, ours in (("deny", DENY_RULES), ("ask", ASK_RULES)):     # a rule is ours only in the list we put it in
+        rules = perms.get(key) if isinstance(perms, dict) else None
+        mine = [rule for rule in ours if rule in owned and isinstance(rules, list) and rule in rules]
+        if mine:
+            changed = True
+            for rule in mine:
+                rules.remove(rule)
+            if not rules:
+                del perms[key]
+            if not perms:
+                del data["permissions"]
     return changed
 
 
@@ -485,7 +512,9 @@ def harness_status(home: Path | None = None) -> dict:
                         if isinstance(hooks.get(event), list) and any(_is_harness(e) for e in hooks[event])]
     status["hooks"] = len(status["events"]) == len(HARNESS_EVENTS)
     deny = perms.get("deny") if isinstance(perms, dict) else None
-    status["deny_rules"] = isinstance(deny, list) and all(rule in deny for rule in DENY_RULES)
+    ask = perms.get("ask") if isinstance(perms, dict) else None
+    status["deny_rules"] = (isinstance(deny, list) and all(rule in deny for rule in DENY_RULES)
+                            and isinstance(ask, list) and all(rule in ask for rule in ASK_RULES))
     return status
 
 
@@ -519,17 +548,9 @@ _CODEX_SH = """#!/usr/bin/env bash
 # Managed by BosskuAI (`bossku hooks install`). Codex Stop/SessionEnd wrapper.
 # Curated one-way Obsidian export, then continue JSON required by Codex Stop.
 set -u
-if [ -t 0 ]; then
-  INPUT=""
-else
-  INPUT="$(cat || true)"
-fi
+# bossku reads the payload itself: it stops when the JSON is complete, where `cat` would wait for the host to close the pipe.
 run_sync() {
-  if command -v bossku >/dev/null 2>&1; then
-    if [ -n "$INPUT" ]; then printf '%s' "$INPUT" | bossku sync-hook; else bossku sync-hook </dev/null; fi
-  else
-    if [ -n "$INPUT" ]; then printf '%s' "$INPUT" | python3 -m bossku sync-hook; else python3 -m bossku sync-hook </dev/null; fi
-  fi
+  if command -v bossku >/dev/null 2>&1; then bossku sync-hook; else python3 -m bossku sync-hook; fi
 }
 run_sync >/dev/null 2>&1 || true
 printf '%s\n' '{"continue": true}'
@@ -542,26 +563,37 @@ $ErrorActionPreference = 'Continue'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 $OutputEncoding = $utf8
 $inputJson = ''
+# Stop reading when the JSON is complete, after 1 s of silence, or after 2 s in all (Codex allows SessionEnd 3 s): a host that keeps the pipe open would hold us forever.
 try {
   $buffer = New-Object System.IO.MemoryStream
-  [Console]::OpenStandardInput().CopyTo($buffer)
-  $inputJson = $utf8.GetString($buffer.ToArray())
+  $stdin = [Console]::OpenStandardInput()
+  $chunk = New-Object byte[] 65536
+  $clock = [Diagnostics.Stopwatch]::StartNew()
+  while ($clock.ElapsedMilliseconds -lt 2000) {
+    $read = $stdin.ReadAsync($chunk, 0, $chunk.Length)
+    if (-not $read.Wait(1000) -or $read.Result -le 0) { break }
+    $buffer.Write($chunk, 0, $read.Result)
+    $inputJson = $utf8.GetString($buffer.ToArray()).TrimStart([char]0xFEFF)
+    if ($inputJson.TrimEnd().EndsWith('}')) { try { $null = $inputJson | ConvertFrom-Json; break } catch {} }
+  }
 } catch {}
+# Always pipe something: without it bossku would inherit the open pipe and wait on it a second time.
+if (-not $inputJson.Trim()) { $inputJson = '{}' }
 function Invoke-BosskuSyncHook {
   if (Get-Command bossku -ErrorAction SilentlyContinue) {
-    if ($inputJson) { $inputJson | & bossku sync-hook | Out-Null }
-    else { & bossku sync-hook | Out-Null }
+    $inputJson | & bossku sync-hook | Out-Null
     return
   }
   $py = Get-Command python -ErrorAction SilentlyContinue
   if (-not $py) { $py = Get-Command python3 -ErrorAction SilentlyContinue }
   if ($py) {
-    if ($inputJson) { $inputJson | & $py.Source -m bossku sync-hook | Out-Null }
-    else { & $py.Source -m bossku sync-hook | Out-Null }
+    $inputJson | & $py.Source -m bossku sync-hook | Out-Null
   }
 }
 try { Invoke-BosskuSyncHook } catch {}
-Write-Output '{"continue": true}'
+[Console]::Out.WriteLine('{"continue": true}')
+[Console]::Out.Flush()
+[Environment]::Exit(0)   # a read that is still waiting must not keep this process alive
 """
 
 
@@ -1309,6 +1341,40 @@ def codex_hint_commands(home: Path | None = None) -> list[str]:
 
 # --- the hook entrypoint itself (`bossku sync-hook`) -----------------------
 
+STDIN_WAIT = 3.0      # seconds without new data after which a hook stops waiting for the rest of its payload
+STDIN_LIMIT = 6.0     # seconds in all; the shortest time limit a host gives our hooks is 10
+SYNC_LIMIT = 120.0    # seconds a background sync may run; a vault on a stuck network drive must not pile up processes
+
+
+def _read_message(fd: int) -> bytes:
+    """One JSON message from a pipe. It stops when the JSON is complete and does not wait for the end of the input: a
+    host that keeps the pipe open would otherwise hold the hook until the host kills it ("hook timed out")."""
+    got = bytearray()
+
+    def pump() -> None:
+        closed = False      # the last character that is not white space was a `}`
+        while chunk := os.read(fd, 65536):
+            got.extend(chunk)
+            if tail := chunk.rstrip():
+                closed = tail.endswith(b"}")
+            if closed:
+                try:
+                    json.loads(got.decode("utf-8-sig"))
+                    return
+                except ValueError:
+                    pass
+
+    reader = threading.Thread(target=pump, daemon=True)
+    reader.start()
+    started = heard = time.monotonic()
+    size = 0
+    while reader.is_alive() and time.monotonic() - heard < STDIN_WAIT and time.monotonic() - started < STDIN_LIMIT:
+        reader.join(0.05)
+        if len(got) != size:
+            size, heard = len(got), time.monotonic()
+    return bytes(got)
+
+
 def read_hook_stdin() -> str:
     """The hook payload as UTF-8 text: a Windows pipe would otherwise decode it with the console code page.
 
@@ -1318,6 +1384,10 @@ def read_hook_stdin() -> str:
     if sys.stdin.isatty():
         return ""
     raw = getattr(sys.stdin, "buffer", None)
+    try:
+        return _read_message(sys.stdin.fileno()).decode("utf-8-sig", errors="replace")
+    except (OSError, ValueError, AttributeError):   # not a real file (a test, an embedded interpreter)
+        pass
     return raw.read().decode("utf-8-sig", errors="replace") if raw is not None else sys.stdin.read().lstrip("﻿")
 
 
@@ -1333,6 +1403,102 @@ def _payload_project(payload) -> tuple[Path | None, bool]:
         return Path(cwd), True
     dirs = [Path(r) for r in roots if isinstance(r, str) and Path(r).is_dir()] if isinstance(roots, list) else []
     return next((d for d in dirs if (d / ".bossku" / "memory").is_dir()), dirs[0] if dirs else None), True
+
+
+def _last_sync_path(home: Path | None) -> Path:
+    return user_config_dir(home) / "last-sync.json"
+
+
+def last_sync(home: Path | None = None) -> dict:
+    """What the last background sync did: {status, reason, project, at, seconds}, or {} when none was recorded."""
+    try:
+        data = json.loads(_last_sync_path(home).read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _record_sync(home: Path | None, result: dict, project: Path | None, started: float) -> None:
+    """Write down how a background sync went. The vault copy can fail inside a sync that is otherwise fine."""
+    inner = result.get("mirrored")
+    if isinstance(inner, dict) and inner.get("status") == "error":
+        result = inner
+    path = _last_sync_path(home)
+    with contextlib.suppress(OSError):      # TimeoutError is one too
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with locked(path.with_suffix(".lock")):
+            newest = last_sync(home).get("at")
+            if isinstance(newest, (int, float)) and newest > started:
+                return
+            atomic_write_bytes(path, json.dumps({
+                "status": result.get("status"), "reason": str(result.get("reason") or "")[:300], "project": str(project or ""),
+                "at": started, "seconds": round(time.time() - started, 2)}, indent=2).encode("utf-8"))
+
+
+def limited_sync(project: Path, *, home: Path | None = None) -> dict:
+    """Sync one project: one sync at a time on this machine, never longer than SYNC_LIMIT, and the result written down.
+
+    Nobody sees the output of a background sync, so `bossku doctor` reads that record."""
+    started = time.time()
+
+    def give_up() -> None:
+        note = threading.Thread(target=_record_sync, daemon=True, args=(home, {
+            "status": "timeout", "reason": f"the sync was stopped after {SYNC_LIMIT:g} s; is the vault folder reachable?"}, project, started))
+        note.start()
+        note.join(2)    # the same disk may be the one that is stuck
+        os._exit(0)     # no exception can reach work that hangs in the file system; notes are replaced whole, never half
+
+    watchdog = threading.Timer(SYNC_LIMIT, give_up)
+    watchdog.daemon = True
+    try:
+        lock = user_config_dir(home) / "sync.lock"
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        with locked(lock, wait=SYNC_LIMIT):     # another project's sync may be running: wait for it, do not drop this one
+            started = time.time()       # its turn came: runs are ordered by when they held the lock
+            watchdog.start()
+            result = run_sync_hook(project=project, home=home)
+            _record_sync(home, result, project, started)
+    except TimeoutError:
+        result = {"status": "error", "reason": f"another sync held the lock for {SYNC_LIMIT:g} s, so this project was not synced"}
+        _record_sync(home, result, project, time.time())
+    except OSError as exc:
+        result = {"status": "error", "reason": str(exc)}
+        _record_sync(home, result, project, started)
+    finally:
+        watchdog.cancel()
+    return result
+
+
+def start_sync_hook(*, home: Path | None = None) -> dict:
+    """What an agent's Stop or SessionEnd hook runs: read which project, start the sync on its own, answer at once.
+
+    The sync reads and writes the vault, which can be slow (a cloud folder, an antivirus, a network drive). The host
+    waits for this hook, so the work never happens inside it."""
+    try:
+        payload = json.loads(read_hook_stdin().strip() or "{}")
+    except (json.JSONDecodeError, OSError):     # half a message names no project we can trust
+        return {"status": "skipped", "reason": "the hook payload is not complete JSON"}
+    cwd, named = _payload_project(payload)
+    if cwd is None and named:   # a bad path must not turn into a sync of whatever folder the hook runs in
+        return {"status": "skipped", "reason": "the hook payload names no existing folder"}
+    argv = [sys.executable, "-m", "bossku", *(["--home", str(home)] if home else []),
+            "sync-hook", "--project", str((cwd or Path.cwd()).resolve())]
+    package = str(Path(__file__).resolve().parent.parent)     # run from here, so a `bossku` folder in a project is never imported
+    quiet = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "close_fds": True,
+             "cwd": package, "env": {**os.environ, "PYTHONPATH": package}}
+    try:
+        if os.name != "nt":
+            subprocess.Popen(argv, start_new_session=True, **quiet)
+        else:
+            flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
+            try:    # leave the host's job, so the sync outlives a session that ends now; some hosts do not allow it
+                subprocess.Popen(argv, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB, **quiet)
+            except OSError:
+                subprocess.Popen(argv, creationflags=flags, **quiet)
+    except OSError as exc:
+        _record_sync(home, {"status": "error", "reason": f"the sync could not start: {exc}"}, cwd, time.time())
+        return {"status": "error", "reason": str(exc)}
+    return {"status": "started"}
 
 
 def run_sync_hook(*, project: Path | None = None, home: Path | None = None) -> dict:

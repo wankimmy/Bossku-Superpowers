@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import glob
 import os
 import re
 import shutil
 import stat
 import tempfile
+import time
 from contextlib import suppress
 from pathlib import Path
 from unicodedata import category
@@ -54,6 +56,25 @@ def atomic_write_bytes(path: Path, data: bytes) -> None:
             scratch.chmod(stat.S_IWRITE | stat.S_IREAD)
             scratch.unlink()
         raise
+
+
+def atomic_write_text(path: Path, text: str) -> None:
+    """`write_text`, but a reader or a process that is stopped halfway sees the old file or the new one, never a part.
+
+    On Windows another program can hold the file for a moment, so the swap is tried for a second. Then it fails: the old
+    note stays whole, and the next sync tries again."""
+    for scratch in path.parent.glob(f".{glob.escape(path.name)}.*.tmp"):    # left by a process that was stopped halfway
+        with suppress(OSError):
+            if time.time() - scratch.stat().st_mtime > 600:
+                scratch.unlink()
+    data = text.replace("\n", os.linesep).encode("utf-8")
+    for left in range(10, -1, -1):
+        try:
+            return atomic_write_bytes(path, data)
+        except PermissionError:
+            if not left:
+                raise
+            time.sleep(0.1)
 
 
 def library_dir(home: Path | None = None) -> Path:

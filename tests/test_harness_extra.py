@@ -14,6 +14,7 @@ from unittest import mock
 
 from bossku.doctor import format_doctor_success, gather_doctor_issues
 from bossku.hooks import (
+    ASK_RULES,
     DENY_RULES,
     HARNESS_EVENTS,
     HARNESS_MARKER,
@@ -279,10 +280,30 @@ class HarnessSettingsTests(unittest.TestCase):
             for _ in range(2):
                 install_hooks(home=home, tools=("claude_code",), root=ROOT)
                 self.assertEqual(read_settings(home)["env"], {"MINE": "1"})
-                self.assertEqual(json.loads(state.read_text())["rules"], sorted(DENY_RULES[1:]))
+                self.assertEqual(json.loads(state.read_text())["rules"], sorted((*DENY_RULES[1:], *ASK_RULES)))
             uninstall_hooks(home=home, tools=("claude_code",))
             self.assertEqual(read_settings(home)["permissions"]["deny"], [DENY_RULES[0]])
             self.assertFalse(state.exists())
+
+    def test_a_push_to_main_asks_through_settings_and_uninstall_keeps_the_users_own_rule(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = self._home(tmp, {"permissions": {"ask": [ASK_RULES[0], "Bash(npm publish:*)"]}})
+            for _ in range(2):
+                install_hooks(home=home, tools=("claude_code",), root=ROOT)
+                ask = read_settings(home)["permissions"]["ask"]
+                self.assertEqual(sorted(ask), sorted([*ASK_RULES, "Bash(npm publish:*)"]))
+            self.assertTrue(harness_status(home)["deny_rules"])
+            uninstall_hooks(home=home, tools=("claude_code",))
+            self.assertEqual(read_settings(home)["permissions"], {"ask": [ASK_RULES[0], "Bash(npm publish:*)"]})
+
+    def test_uninstall_keeps_a_users_rule_that_sits_in_the_other_list(self):
+        mine = {"deny": [ASK_RULES[0]], "ask": [DENY_RULES[0]]}
+        with tempfile.TemporaryDirectory() as tmp:
+            home = self._home(tmp, {"permissions": {key: list(rules) for key, rules in mine.items()}})
+            for _ in range(2):
+                install_hooks(home=home, tools=("claude_code",), root=ROOT)
+            uninstall_hooks(home=home, tools=("claude_code",))
+            self.assertEqual(read_settings(home)["permissions"], mine)
 
     def test_uninstall_keeps_the_users_hooks_and_leaves_no_empty_permissions(self):
         with tempfile.TemporaryDirectory() as tmp:

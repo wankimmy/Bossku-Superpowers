@@ -426,7 +426,7 @@ if (isMain(import.meta.url)) {
   let input = {};
   try {
     if (isOff("BOSSKU_STOP_GATE")) process.exit(0);
-    input = readStdinJson();
+    input = await readStdinJson();
     // The stop that follows a push-back never blocks again. It is read only to log what the push-back left open.
     const again = Boolean(input.stop_hook_active);
     if (again && (isOff("BOSSKU_EVENTS") || !(input.session_id || input.conversation_id))) process.exit(0);

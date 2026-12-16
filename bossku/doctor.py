@@ -8,7 +8,7 @@ from pathlib import Path
 from bossku.hooks import (
     BRIEF_EVENT, BRIEF_MARKER, GATE_EVENT, GATE_MARKER, HARNESS_MARKER, HINT_EVENT, HINT_MARKER, HOOK_MARKER,
     LEARN_EVENT, LEARN_MARKER,
-    _commands, _owned, codex_hint_commands, extra_copies, harness_status, hooks_status, plugin_double_load,
+    _commands, _owned, codex_hint_commands, extra_copies, harness_status, hooks_status, last_sync, plugin_double_load,
     stored_copies,
 )
 from bossku.events import recent_errors
@@ -35,6 +35,14 @@ CLAUDE_HOOK_PIECES = (
 GATE_SWITCHES = ("BOSSKU_VERIFY_GATE", "BOSSKU_STOP_GATE", "BOSSKU_GUARD", "BOSSKU_GUARD_ASK", "BOSSKU_POST_EDIT",
                  "BOSSKU_SLOP_LINT", "BOSSKU_AUTO_LEARN", "BOSSKU_REVIEW_GATE", "BOSSKU_REVIEW_LOOK",
                  "BOSSKU_SECURITY_GATE", "BOSSKU_EVENTS")
+
+
+def sync_problem(home: Path | None = None) -> str | None:
+    """Why the last background sync failed, or None. It runs after the host has moved on, so only this shows it."""
+    last = last_sync(home)
+    if last.get("status") not in {"error", "timeout", "pending"}:
+        return None
+    return f"the last notes sync failed ({last['status']}): {last.get('reason') or 'no reason given'}"
 
 
 def _missing_program(command: str) -> str | None:
@@ -200,6 +208,8 @@ def gather_doctor_issues(
     project: Path | None = None,
 ) -> list[str]:
     issues: list[str] = []
+    if problem := sync_problem(home):
+        issues.append(problem)
     try:
         r = repo_root(root)
     except FileNotFoundError as exc:

@@ -167,7 +167,7 @@ if (isMain(import.meta.url)) {
   let input = {};
   try {
     if (isOff("BOSSKU_POST_EDIT")) process.exit(0);
-    input = readStdinJson();
+    input = await readStdinJson();
     const file = (input.tool_input && (input.tool_input.file_path || input.tool_input.notebook_path)) || "";
     if (!file || !fs.existsSync(file)) process.exit(0);
     if (isScratch(file, input.cwd)) process.exit(0); // ~/.claude (workflow scripts, memory) and the OS temp folder are not source
